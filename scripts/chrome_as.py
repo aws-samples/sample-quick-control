@@ -6,8 +6,8 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
 用 subprocess 调用并可能解析输出，故契约不变。
 
 一律用: uv run --with playwright python chrome_as.py <命令> [参数]
-前置: uv run python web_ensure.py ensure   （起带 CDP 的持久 profile Chrome 实例）
-      uv run python web_ensure.py login    （在打开的窗口里手动登录一次）
+前置: uv run python web_ensure.py ensure   （起带 CDP 的持久 profile Chrome，幂等）
+      uv run python web_ensure.py login    （在该窗口里人工完成一次登录）
 
 ━━━ 通用原语 ━━━
   tabs                        列出所有标签(编号+标题+URL)
@@ -21,7 +21,7 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   screenshot [路径]           截图(v2.0 新增,CDP 带来的能力)
 
 ━━━ 读命令层(零副作用) ━━━
-  goto <区>                   导航到 11 区之一(支持中文别名)
+  goto <区>                   导航到 13 区之一(chrome_as.AREAS)(支持中文别名)
   wait-text <文字> [超时]     轮询等文字出现
   dump [urlsub] [selector]    读主内容区文本
   list [urlsub]               粗读当前区列表
@@ -38,72 +38,57 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
 ━━━ 写命令层 ━━━
   create-space <名>                建空间
   delete-space <名> --confirm      删空间(高危,需 --confirm)
-  create-app <描述>                建 App
-  approve-prompts                  自动点构建期授权框
-  app-edit <修改指令>              对话式改 App
-  publish-app                      发布 App 到库
-  share-app <alias>                共享 App(候选选中需人工)
+  create-app <描述>                建 App(新开标签走「创建」会话,打印 app_id=…)
+  approve-prompts --app <id>       在该 App 的编辑会话里点构建期授权框
+  app-edit "<修改指令>" --app <id>  对话式改 App(草稿保护 / 版本号判据 / 反问检测;退 0·3·1)
+  publish-app --app <id>           发布 App 到库
+  share-app <alias> --app <id>     共享 App(候选选中需人工)
+  ⚠️ App 写命令一律 --app:多个 App 标签共存时按 id 精确定位,不再作用于「第一个标签」
 
-━━━ 环境变量 ━━━
-  QUICK_WEB_CDP_PORT   CDP 端口（默认 9445，须与 web_ensure.py 一致）
-  QUICK_WEB_REGION     Quick 所在区域（默认 us-east-1）
-  QUICK_WEB_ACCOUNT    你的 Quick 账户名（默认为占位符，必须按需设置）
-  QUICK_WEB_BASE       直接整体覆盖起始 URL 前缀（设了则忽略上面两项）
+环境变量: QUICK_WEB_CDP_PORT（默认 9445）
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
-
-def _out_dir() -> str:
-    """默认输出目录:用户私有缓存目录(0700),而不是全局可写的 /tmp。
-
-    ★ 为什么不用 /tmp(bandit B108,PCSR 审核项):/tmp 全局可写且路径可预测,
-      多用户机器上他人可预先创建同名文件或符号链接抢占(symlink attack),
-      导致我们把截图/页面结构写到攻击者能读的位置、或覆盖其它文件。
-      本项目是公开 sample —— 客户会照抄这个模式,所以这里做对更重要。
-    覆盖方式:环境变量 QUICK_OUT_DIR,或命令行显式传路径(接口未变)。
-    """
-    d = os.environ.get("QUICK_OUT_DIR") or os.path.join(
-        os.path.expanduser("~"), ".cache", "quick-control")
-    os.makedirs(d, mode=0o700, exist_ok=True)
-    return d
-
-
-def _out(name: str) -> str:
-    """把一个默认文件名解析成用户私有目录下的绝对路径。"""
-    return os.path.join(_out_dir(), name)
-
 
 PORT = os.environ.get("QUICK_WEB_CDP_PORT", "9445")
 CDP = f"http://127.0.0.1:{PORT}"
 
-# 起始 URL 前缀。账户名因人/因组织而异，代码里只留占位符，靠环境变量注入。
-# 与 web_ensure.py 的同名常量是**有意重复**的（两个脚本都要能单独跑；回归测试也要求
-# 端口/URL 约定在各自文件里直接可见），权威来源是这几个环境变量名。
-WEB_BASE = os.environ.get(
-    "QUICK_WEB_BASE",
-    "https://{}.quicksight.aws.amazon.com/sn/account/{}/start/".format(
-        os.environ.get("QUICK_WEB_REGION", "us-east-1"),
-        os.environ.get("QUICK_WEB_ACCOUNT", "your-quick-account"),
-    ),
-).rstrip("/") + "/"
+from web_urls import WEB_BASE  # noqa: E402  URL 约定的唯一来源(区域 / 账户可由环境变量覆盖)
 
+GOTO_RENDER_MS = 30000          # 文件夹区冷加载实测 23s、热加载 ~4s
+# ⚠️ 页面可能有多个 h1 且第一个是空的(文件夹区真机),querySelector('h1') 会读到空 ⇒ 取第一个非空的。
+_JS_FIRST_H1 = "([...document.querySelectorAll('h1')].map(e=>(e.innerText||'').trim()).find(t=>t)||'')"
+_JS_AREA_RENDERED = (f"() => {_JS_FIRST_H1}.length > 0"
+                     " || document.querySelector('[role=columnheader], th') !== null")
+
+# slug 取 2026-12 改版后的落点(真机):「我的内容」→ 资料库 start/library;
+# 聊天代理与流程合进「自定义」start/customize?tab=…。旧 slug 仍会被重定向,但多一跳且 URL 判据会对不上。
 AREA_ALIAS = {
-    "mystuff": "mystuff", "我的内容": "mystuff",
+    "mystuff": "library", "我的内容": "library", "library": "library", "资料库": "library",
+    "customize": "customize", "自定义": "customize",
     "spaces": "spaces", "空间": "spaces",
     "research": "research", "研究": "research",
-    "agents": "agents", "聊天代理": "agents", "座席": "agents",
+    "agents": "customize?tab=agents", "聊天代理": "customize?tab=agents", "座席": "customize?tab=agents",
     "apps": "apps", "应用程序": "apps",
-    "flows": "flows", "流程": "flows", "流": "flows",
+    "flows": "customize?tab=flows", "流程": "customize?tab=flows", "流": "customize?tab=flows",
     "analyses": "analyses", "分析": "analyses",
     "dashboards": "dashboards", "控制面板": "dashboards", "仪表盘": "dashboards",
     "data": "data", "数据": "data",
     "personal": "folders/personal", "我的文件夹": "folders/personal",
     "shared": "folders/shared", "共享文件夹": "folders/shared",
+    # 2026-12 改版新增的左栏区(真机 2026-12-15:点左栏按钮落到 start/feed、start/routines)
+    "feed": "feed", "信息流": "feed", "activity": "feed",
+    "routines": "routines", "例程": "routines",
 }
+
+# 左栏全部区的规范名(唯一来源:pipeline_doctor 逐区体检、测试覆盖都从这里取)
+AREAS = ("feed", "mystuff", "spaces", "research", "agents", "apps", "flows",
+         "analyses", "dashboards", "data", "personal", "shared", "routines")
 
 # 各区文字/aria 不统一,故一个模式对多个候选。均为 v1.x 真机验证过的文案。
 _VIEW_MAP = {
@@ -213,12 +198,13 @@ def find(urlsub: str) -> None:
 def state(urlsub: str = "quicksight") -> None:
     pw, b, pg = _page(urlsub)
     try:
-        # signedIn 判据沿用 v1.x 正则(契约的一部分),不擅自"改进"
+        # signedIn 字段语义沿用 v1.x(契约的一部分)。正则只看 host+path、不看查询串:
+        # 已登录的落地页 URL 带 `?sso_login=true`,对整个 href 跑会误报 false(2026-12-15 真机)。
         print(
             pg.evaluate(
                 "()=>JSON.stringify({url:location.href,title:document.title,"
-                "signedIn:!/signin|auth|login/i.test(location.href),"
-                "h1:(document.querySelector('h1')||{}).innerText||''})"
+                "signedIn:!/signin|auth|login/i.test(location.host+location.pathname),"
+                "h1:"+_JS_FIRST_H1+"})"
             )
         )
     finally:
@@ -314,7 +300,7 @@ def eval_js(urlsub: str, js: str) -> None:
         _close(pw, b)
 
 
-def screenshot(path: str = _out("quickweb.png")) -> None:
+def screenshot(path: str = "/tmp/quickweb.png") -> None:
     """CDP 带来的新能力：AppleScript 时代因终端无屏幕录制权限做不到。"""
     pw, b, pg = _page("quicksight")
     try:
@@ -331,6 +317,12 @@ def goto(area: str) -> None:
     pw, b, pg = _page("quicksight")
     try:
         pg.goto(WEB_BASE + slug, wait_until="domcontentloaded")
+        # 等 SPA 渲染出区标题或列表再返回(2026-12-15 真机:不等的话紧跟的 state/dump 读到空 h1)。
+        # 文件夹区没有 h1,只有表头 ⇒ 两者任一出现即可。超时不算失败(stdout 契约不变),在 stderr 留痕。
+        try:
+            pg.wait_for_function(_JS_AREA_RENDERED, timeout=GOTO_RENDER_MS)
+        except Exception:
+            print(f"(goto: {GOTO_RENDER_MS // 1000}s 内未见区标题或列表,可能仍在渲染)", file=sys.stderr)
         print(f"→ goto {slug}")
     finally:
         _close(pw, b)
@@ -344,7 +336,7 @@ def wait_text(text: str, timeout: float = 20) -> None:
             if text in pg.evaluate("()=>document.body.innerText"):
                 print(f"OK: 出现 {text}")
                 return
-            time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(1)
         print(f"TIMEOUT: 未等到 {text}")
     finally:
         _close(pw, b)
@@ -399,7 +391,7 @@ def _click_retry(pg, text: str, tries: int = 8) -> str:
         r = _click_on(pg, text)
         if r.startswith("CLICKED"):
             return r
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1)
     return r
 
 
@@ -563,7 +555,7 @@ def _fill_by(pg, pred_js: str, value: str, tries: int = 6) -> bool:
         )
         if ok:
             return True
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1)
     return False
 
 
@@ -572,7 +564,7 @@ def _wait_text_on(pg, text: str, timeout: float = 20) -> bool:
     while time.time() < deadline:
         if text in pg.evaluate("()=>document.body.innerText"):
             return True
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1)
     return False
 
 
@@ -592,7 +584,7 @@ def _click_exact(pg, label: str, tries: int = 6) -> bool:
         )
         if ok:
             return True
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1)
     return False
 
 
@@ -604,15 +596,15 @@ def create_space(name: str) -> None:
         _wait_text_on(pg, "创建空间", 15)
         print(f"open: {_click_retry(pg, '创建空间')}")
         if not _wait_text_on(pg, "为空间命名", 8):
-            time.sleep(2)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(2)
         ok = _fill_by(pg, "e => (e.getAttribute('aria-label')||e.placeholder||'').includes('命名')", name)
         print(f"fill: {'FILLED' if ok else 'NONAME'}")
         if not ok:
             print("中止:未找到命名框")
             return
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1)
         print(f"submit: {'SUBMIT' if _click_exact(pg, '创建') else 'NOCREATE'}")
-        time.sleep(4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(4)
         print(
             "state: "
             + pg.evaluate("()=>(document.querySelector('h1')||{}).innerText||location.href")
@@ -656,12 +648,12 @@ def delete_space(name: str) -> None:
             )
             if menu == "MENU":
                 break
-            time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(1)
         print(f"menu: {menu}")
         if menu != "MENU":
             print("中止:未定位到空间行(超时)")
             return
-        time.sleep(1.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1.5)
         if not _click_exact(pg, "删除"):
             print("delete-menu: NODEL")
             print("中止:菜单里没找到删除项")
@@ -675,7 +667,7 @@ def delete_space(name: str) -> None:
             ):
                 dlg = True
                 break
-            time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(1)
         if not dlg:
             print("中止:删除确认弹窗未出现")
             return
@@ -691,7 +683,7 @@ def delete_space(name: str) -> None:
             ):
                 enabled = True
                 break
-            time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(1)
         if not enabled:
             print("中止:确认后删除按钮仍禁用(确认词/粘贴失败)")
             return
@@ -700,57 +692,124 @@ def delete_space(name: str) -> None:
             "d.querySelector('[data-testid=delete-space-dialog-delete-button]').click();}"
         )
         print("final: DELETED")
-        time.sleep(4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(4)
         pg.goto(WEB_BASE + "spaces", wait_until="domcontentloaded")
         print("→ goto spaces")
-        time.sleep(4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(4)
         gone = name not in pg.evaluate("()=>document.body.innerText")
         print(f"verify: {'已删除' if gone else '仍在'}")
     finally:
         _close(pw, b)
 
 
-def create_app(prompt: str) -> None:
-    """描述要强约束,否则 Quick 易自作主张做成"文档浏览器/markdown 阅读器"。"""
-    pw, b, pg = _page("quicksight")
-    try:
-        pg.goto(WEB_BASE + "apps", wait_until="domcontentloaded")
-        print("→ goto apps")
-        if not (_wait_text_on(pg, "创建应用程序", 12) or _wait_text_on(pg, "告诉我们", 8)):
-            time.sleep(3)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        ok = _fill_by(pg, "e => e.tagName === 'TEXTAREA'", prompt)
-        print(f"fill-prompt: {'pasted' if ok else 'NOFIELD'}")
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        # 提交按钮是 aria-label='生成'(不是文字'生成')
-        gen = False
-        for _ in range(6):
-            gen = pg.evaluate(
-                """() => {
-  for (const e of document.querySelectorAll('button,[role=button]')) {
-    if ((e.getAttribute('aria-label') || '').trim() === '生成' && !e.disabled) { e.click(); return true; }
+APP_ID_RE = re.compile(r"apps/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+CREATE_WAIT_S = 300
+
+
+def app_ids_in(html: str) -> list[str]:
+    """页面里出现的 App id(按首次出现顺序去重)。纯函数,有单测。"""
+    return list(dict.fromkeys(APP_ID_RE.findall(html or "")))
+
+
+def need_app(args: list[str]) -> str:
+    """App 写命令必须 `--app <id>`。没给或格式不对 ⇒ 用法错误(退 2)。
+
+    为什么强制(2026-12-15):这几条命令原先作用于「第一个 quicksight 标签」—— 同时开着几个 App
+    (含客户 App)时会发布 / 改错 App。铁律 9:多标签共存时按 id 精确匹配。
+    """
+    if "--app" in args and args.index("--app") + 1 < len(args):
+        aid = args[args.index("--app") + 1].strip().lower()
+        if _UUID_RE.fullmatch(aid):      # fullmatch:re.match + $ 会放过结尾换行
+            return aid
+    print("✗ 需要 --app <app_id>(UUID)—— App 写命令只作用于按 id 精确找到的那个编辑会话", file=sys.stderr)
+    sys.exit(2)
+
+
+def _app_page(app_id: str):
+    """(pw, browser, page):该 App 的编辑会话标签;没有就新开 /apps/<id>/edit。"""
+    import app_editor as ed
+    pw, b = _connect()
+    return pw, b, ed.editor_page(b, app_id)
+
+
+# 2026-12 改版:发布 / 共享不再是工具栏按钮,而在会话面板「<App 名> 的操作」菜单里(复制 / 发布 / 共享 / 删除应用)。
+# 只认与「版本 N」控件同一工具栏里的那个「…的操作」—— 列表页每行都有同名按钮,不能全局找。
+_JS_OPEN_APP_ACTIONS = """() => {
+  const v = [...document.querySelectorAll('button')].find(b => /^版本\\s*\\d+$/.test((b.innerText || '').trim()));
+  let c = v;
+  for (let i = 0; i < 6 && c; i++) {
+    c = c.parentElement;
+    const m = c && [...c.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || '').endsWith('的操作'));
+    if (m) { m.click(); return m.getAttribute('aria-label'); }
   }
-  return false;
+  return null;
 }"""
-            )
-            if gen:
-                break
-            time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        print(f"generate: {'GEN' if gen else 'NOGEN'}")
-        if not gen:
-            print("中止:未找到'生成'按钮(检查是否在 apps 区、描述是否填入)")
-            return
-        time.sleep(5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        print("state: " + pg.evaluate("()=>location.href"))
-        print("提示:App 正在编辑器里构建(注册运行时集成→建组件),可能数分钟+弹授权框。")
-        print("     期间反复跑 `approve-prompts` 自动点授权;建完跑 `publish-app` 发布。")
-        print('     要改内容:`app-edit "<自然语言修改指令>"`(编辑器\'要求应用程序进行更改\'输入框)。')
+
+
+def _app_menu(pg, item: str) -> str:
+    """点会话面板「…的操作」→ 菜单项 item。返回留痕文字;找不到返回以 NOTFOUND 开头的串。"""
+    import app_editor as ed
+    if ed.read_base_version(pg, item) is None:          # 顺带展开会话面板
+        return "NOTFOUND:会话面板(读不到版本号)"
+    menu = pg.evaluate(_JS_OPEN_APP_ACTIONS)
+    if not menu:
+        return "NOTFOUND:「…的操作」菜单"
+    pg.wait_for_timeout(800)
+    mi = pg.get_by_role("menuitem", name=item, exact=True)
+    if mi.count() == 0:
+        pg.keyboard.press("Escape")
+        return f"NOTFOUND:菜单项「{item}」"
+    mi.first.click(timeout=8000)
+    return f"CLICKED:{menu} → {item}"
+
+
+def create_app(prompt: str) -> None:
+    """新开标签 → 应用程序区点「创建」→ 在「创建 Quick 应用程序」会话里发描述 → 等页面里出现新 App 的 id。
+
+    2026-12 改版:应用程序区没有描述框了,「创建」打开一个聊天会话(真机 2026-12-15,沙盒 App ~60s 建好)。
+    描述要强约束,否则 Quick 易自作主张做成"文档浏览器/markdown 阅读器"。
+    """
+    import app_editor as ed
+    pw, b = _connect()
+    try:
+        pg = ed.open_tab(b, WEB_BASE + "apps")
+        pg.wait_for_function(_JS_AREA_RENDERED, timeout=GOTO_RENDER_MS)
+        known = set(app_ids_in(pg.content()))            # 列表页上已有的 App,不能当成新建的
+        pg.get_by_role("button", name="创建", exact=True).first.click(timeout=15000)
+        pg.wait_for_url("**/start/chat?conversationId=*", timeout=30000)
+        ta = ed.composer(pg)
+        if ta is None:
+            print("✗ 创建会话里找不到可点的输入框"); sys.exit(1)
+        if ed.foreign_draft(ta.input_value(), prompt):
+            print("✗ 输入框里有未发送的草稿 —— 不清空,中止"); sys.exit(1)
+        ta.fill(prompt); pg.wait_for_timeout(800); ta.press("Enter")
+        print(f"→ 已发送描述({len(prompt)} 字),会话 {pg.url.split('conversationId=')[-1][:8]}…", flush=True)
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < CREATE_WAIT_S:
+            pg.wait_for_timeout(5000)
+            clicked = ed.auto_confirm(pg)
+            if clicked:
+                print(f"  自动点了「{clicked}」", flush=True)
+            new = [i for i in app_ids_in(pg.content()) if i not in known]
+            if new:
+                print(f"app_id={new[0]}")
+                print(f"  ✓ {time.monotonic() - t0:.0f}s 建好(草稿)。下一步:publish-app --app {new[0]};"
+                      f"灌内容:app_fill.py {new[0]} <dir> seed")
+                return
+            q = ed.pending_decision(ed.decisions(pg), 0)
+            if q:
+                print(f"  ✋ Quick 在反问:「{q['legend']}」{q['options']} —— 到会话里回答,或把描述写得更具体后重建")
+                sys.exit(3)
+        print(f"✗ {CREATE_WAIT_S}s 内没看到新 App 的 id —— 到会话里看进度", file=sys.stderr)
+        sys.exit(3)
     finally:
         _close(pw, b)
 
 
-def approve_prompts() -> None:
-    """轮询式:建 App 的几分钟里反复跑几次。"""
-    pw, b, pg = _page("quicksight")
+def approve_prompts(app_id: str) -> None:
+    """轮询式:建 App 的几分钟里反复跑几次。只在该 App 的编辑会话里点(不再扫第一个标签)。"""
+    pw, b, pg = _app_page(app_id)
     try:
         print(
             pg.evaluate(
@@ -768,29 +827,26 @@ def approve_prompts() -> None:
         _close(pw, b)
 
 
-def app_edit(instruction: str) -> None:
-    pw, b, pg = _page("quicksight")
+def app_edit(app_id: str, instruction: str) -> int:
+    """对话式改 App:走 app_editor.send_change(草稿保护 + 版本号判据 + 反问检测),不再盲贴第一个标签。
+    退出码:0 落地 · 3 未确认 · 1 不能继续(原因已打印)。"""
+    import app_editor as ed
+    pw, b, pg = _app_page(app_id)
     try:
-        ok = _fill_by(
-            pg,
-            "e => e.tagName === 'TEXTAREA' && ((e.placeholder||'').includes('更改') "
-            "|| (e.placeholder||'').includes('要求'))",
-            instruction,
-        )
-        if not ok:
-            ok = _fill_by(pg, "e => e.tagName === 'TEXTAREA'", instruction)
-        if ok:
-            pg.keyboard.press("Enter")
-        print(f"app-edit: {'pasted' if ok else 'NOFIELD'}")
+        r = ed.send_change(pg, instruction, "app-edit")
+        return 0 if r else (1 if r is None else 3)
     finally:
         _close(pw, b)
 
 
-def publish_app() -> None:
-    pw, b, pg = _page("quicksight")
+def publish_app(app_id: str) -> None:
+    pw, b, pg = _app_page(app_id)
     try:
-        print(f"publish-1: {_click_retry(pg, '发布')}")
-        time.sleep(3)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        r1 = _click_on(pg, "发布")                       # 旧版:工具栏上的「发布」按钮
+        if not r1.startswith("CLICKED"):
+            r1 = _app_menu(pg, "发布")                   # 新版:会话面板「…的操作」菜单
+        print(f"publish-1: {r1}")
+        time.sleep(3)
         r = "NODLG"
         for _ in range(6):
             r = pg.evaluate(
@@ -805,9 +861,9 @@ def publish_app() -> None:
             )
             if r == "CONFIRM":
                 break
-            time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(1)
         print(f"publish-2: {r}")
-        time.sleep(5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(5)
         print(
             "URL: "
             + pg.evaluate(
@@ -820,14 +876,17 @@ def publish_app() -> None:
         _close(pw, b)
 
 
-def share_app(alias: str) -> None:
+def share_app(app_id: str, alias: str) -> None:
     """⚠️ v1.x 结论:App 共享框的自动补全候选是自动化盲区(四种注入都不出候选)。
     CDP 下可能已解决,但【待真机验证】——行为保持保守:只填 alias,选中/定权限/点共享交人工。
     """
-    pw, b, pg = _page("quicksight")
+    pw, b, pg = _app_page(app_id)
     try:
-        print(f"open-share: {_click_retry(pg, '共享')}")
-        time.sleep(2)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        r1 = _click_on(pg, "共享此应用程序")
+        if not r1.startswith("CLICKED"):
+            r1 = _app_menu(pg, "共享")
+        print(f"open-share: {r1}")
+        time.sleep(2)
         if not pg.evaluate(
             "()=>{const d=document.querySelector('[role=dialog]');"
             "return !!(d&&d.querySelector('input'));}"
@@ -836,7 +895,7 @@ def share_app(alias: str) -> None:
             return
         _fill_by(pg, "e => e.closest('[role=dialog]') !== null", alias)
         print("type-alias: pasted")
-        time.sleep(2)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(2)
         print("⚠️ 已填入 alias 到 App 共享搜索框。【自动补全候选是自动化盲区】——")
         print("   请在浏览器里手动:从候选点选此人 → 选权限(查看器/共同所有者)→ 再输下一个人 → 点'共享'。")
     finally:
@@ -869,7 +928,7 @@ def main() -> None:
     elif c == "evalf":
         eval_js(a[0], open(a[1]).read())
     elif c == "screenshot":
-        screenshot(a[0] if a else _out("quickweb.png"))
+        screenshot(a[0] if a else "/tmp/quickweb.png")
     elif c == "goto":
         goto(a[0])
     elif c == "wait-text":
@@ -908,13 +967,13 @@ def main() -> None:
     elif c == "create-app":
         create_app(a[0])
     elif c == "approve-prompts":
-        approve_prompts()
+        approve_prompts(need_app(a))
     elif c == "app-edit":
-        app_edit(a[0])
+        sys.exit(app_edit(need_app(a), a[0]))
     elif c == "publish-app":
-        publish_app()
+        publish_app(need_app(a))
     elif c == "share-app":
-        share_app(a[0])
+        share_app(need_app(a), a[0])
     else:
         print(f"未知命令: {c}\n{__doc__}", file=sys.stderr)
         sys.exit(1)

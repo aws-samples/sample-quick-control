@@ -32,7 +32,7 @@ def _settled_state(tries=4):
     """轮询 chrome_as state 直到不在重定向中途。
 
     E2E 各项共享同一个浏览器标签,前序测试的 goto 若正处于 SPA 重定向瞬间,
-    URL 会短暂落在登录/授权路径(signin/login/authorize…),导致 signedIn 瞬时为 False。
+    URL 会短暂落在登录/授权域,导致 signedIn 瞬时为 False。
     只在【已登录】这一真实前提下重试;真的掉线会重试到底仍 False,不会掩盖问题。
     """
     d = {}
@@ -40,7 +40,7 @@ def _settled_state(tries=4):
         d = _run_json("chrome_as.py", "state", timeout=40)
         if d.get("signedIn") is True:
             return d
-        time.sleep(2)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(2)
     return d
 
 
@@ -70,9 +70,12 @@ def test_quick_ctl_read(quick_available):
 
 @pytest.mark.realmachine
 def test_web_ensure_status(web_available):
-    """web_ensure status 输出合法 JSON 且通道就绪。"""
+    """web_ensure status 输出合法 JSON 且三项就绪。"""
     d = _run_json("web_ensure.py", "status", timeout=30)
     assert d["cdp_ok"] is True
+    for k, v in d.items():   # 各版本 web_ensure 可以多报几项就绪检查(键名 *_ok),有就必须为真
+        if k.endswith("_ok"):
+            assert v is True, f"{k} 未就绪"
     assert d["signed_in"] is True
 
 

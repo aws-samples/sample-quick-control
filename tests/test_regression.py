@@ -27,9 +27,9 @@ def _min_python() -> tuple[int, int]:
 
 MIN_PY = _min_python()
 
-ALL_SCRIPTS = ["chrome_as.py", "quick_ctl.py", "web_ensure.py",
-               "crawl_all.py", "crawl_web_deep.py", "map_screen.py",
-               "probe_settings.py", "probe_web_areas.py", "verify_all.py"]
+# 从目录生成,不手写:手写清单曾漏掉 9 个内容流水线脚本(app_*/space_*/verify_app_visual),
+# 它们的语法错误在 CI 里不会被发现。
+ALL_SCRIPTS = sorted(f for f in os.listdir(SCRIPTS) if f.endswith(".py"))
 
 # chrome_as.py 的完整 CLI 契约(v1.x 冻结,CDP 改造后逐字保留)。
 # screenshot 是 v2.0 新增(CDP 带来的能力)。
@@ -182,9 +182,9 @@ def test_quick_ctl_wait_done_present():
 def test_quick_web_py_absent():
     """quick_web.py 不应存在。
 
-    v1.x 一度认为"网页版控不了"而想另起一个脚本,后来证明是浏览器 profile 配置问题,
-    不是能力问题。本断言现在的理由是【职责重复】:CDP 网页通道已由
-    chrome_as.py + web_ensure.py 承担,不需要第三个脚本。
+    注意:v1.x 认为 CDP 网页通道不可行 —— 该归因已于 2026-07-27 被推翻(见 CHANGELOG 2.0.0)。
+    本断言现在的理由是【职责重复】:CDP 网页通道已由 chrome_as.py + web_ensure.py
+    承担,不需要第三个脚本。
     """
     assert not os.path.isfile(os.path.join(SCRIPTS, "quick_web.py"))
 
@@ -193,3 +193,15 @@ def test_demo_py_relocated_to_ppt_repo():
     """剧本调度器 demo.py 已迁出 skill(回归纯能力),不应再在 skill 里。"""
     assert not os.path.isfile(os.path.join(SCRIPTS, "demo.py")), \
         "demo.py 是剧本,应住在 PPT repo 的 demo/,不在能力 skill 里"
+
+
+# ---------- 入口预算:SKILL.md 是每次触发 skill 都无条件读入的必读集 ----------
+# 2026-12-15 从 47,766 字节收缩到 ~18K(历史迁入档案)。上限留 ~20% 余量:
+# 余量太大等于没有预算 —— 它会在无人察觉时被填满,而每次填充都「还在预算内」。
+# 超了先问:新内容是现行规程还是档案?档案不进入口;确是规程才调上限并写明职责变化。
+SKILL_MAX_BYTES = 22_000
+
+
+def test_skill_entry_within_budget():
+    n = os.path.getsize(os.path.join(ROOT, "SKILL.md"))
+    assert n <= SKILL_MAX_BYTES, f"SKILL.md {n:,} 字节 > 预算 {SKILL_MAX_BYTES:,} —— 把档案内容移出入口"

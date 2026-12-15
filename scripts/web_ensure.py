@@ -37,18 +37,9 @@ PORT = os.environ.get("QUICK_WEB_CDP_PORT", "9445")
 PROFILE = Path(os.environ.get("QUICK_WEB_PROFILE", str(Path.home() / ".chrome-cdp-profile")))
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
-# 起始 URL 前缀。故意只给占位账户名：账户名因人/因组织而异，代码里不内置任何具体账户。
-# rstrip+"/" 保证结尾一定有斜杠，后面可以直接拼 slug。
-# 注意：这几行与 chrome_as.py 里的同名常量是**有意重复**的（两个脚本都要能单独跑，
-# 且回归测试要求端口/URL 约定在各自文件里可见）；权威来源是环境变量名本身。
-WEB_BASE = os.environ.get(
-    "QUICK_WEB_BASE",
-    "https://{}.quicksight.aws.amazon.com/sn/account/{}/start/".format(
-        os.environ.get("QUICK_WEB_REGION", "us-east-1"),
-        os.environ.get("QUICK_WEB_ACCOUNT", "your-quick-account"),
-    ),
-).rstrip("/") + "/"
-START_URL = WEB_BASE + "spaces"
+# URL 约定的唯一来源是 web_urls.py(账户名只留占位符,按 QUICK_WEB_* 环境变量覆盖)。
+from web_urls import START_URL, WEB_BASE  # noqa: E402,F401
+QS_URL = START_URL  # 与本机版同名的别名,供共享代码引用
 
 # 未登录页的 URL 特征：命中任一即视为未登录。默认是通用的登录/授权路径关键词，
 # 不绑定任何具体身份提供方 —— 各组织的 IdP 域名不同，用 QUICK_UNAUTH_MARKERS 覆盖即可。

@@ -10,13 +10,7 @@ import urllib.request
 
 import pytest
 
-SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
-sys.path.insert(0, SCRIPTS)
-
-# 未登录判据必须与被测脚本**同源**:以前这里内联抄了一份特征元组,一改就两处分叉 ——
-# fixture 判"已登录"而脚本判"未登录"(或反过来),真机测试的 skip 逻辑会静默漂移。
-# web_ensure 只依赖标准库,import 它是安全的(别在这里 import chrome_as —— 它要 playwright)。
-import web_ensure  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 
 # 必须与 chrome_as.py / web_ensure.py 读同一个环境变量,否则改了端口后
 # fixture 仍探旧端口 → 判定"可用"却让被测脚本连错端口,测试假红。
@@ -56,16 +50,22 @@ def web_cdp_available() -> bool:
     return _cdp_json(WEB_PORT, "/json/version") is not None
 
 
+def _unauth_markers() -> tuple[str, ...]:
+    """登录页 URL 特征的唯一来源在 web_ensure(本机版与公开版各自定义);这里只读,不另抄一份。"""
+    import web_ensure
+    m = getattr(web_ensure, "unauth_markers", None)
+    return tuple(m()) if callable(m) else tuple(web_ensure.UNAUTH_MARKERS)
+
+
 def web_signed_in() -> bool:
-    """网页版是否已登录(有 quicksight 标签且不在登录页)。"""
-    markers = web_ensure.unauth_markers()
+    """网页版是否已登录(有 quicksight 标签且不在登录页)。登录页特征与 web_ensure.UNAUTH_MARKERS 同源。"""
     targets = _cdp_json(WEB_PORT, "/json/list") or []
     for t in targets:
         if not isinstance(t, dict) or t.get("type") != "page":
             continue
         url = (t.get("url") or "").lower()
         if "quicksight" in url:
-            return not any(m in url for m in markers)
+            return not any(m in url for m in _unauth_markers())
     return False
 
 
@@ -90,6 +90,6 @@ def web_available():
     if not web_signed_in():
         pytest.skip(
             "网页版未登录 —— 跑 `uv run python scripts/web_ensure.py login` "
-            "并在打开的 Chrome 窗口里完成登录后重试。"
+            "并在弹出的窗口里人工完成登录后重试。"
         )
     return True

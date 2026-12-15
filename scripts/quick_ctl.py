@@ -39,8 +39,9 @@
   web-search-toggle          开/关 Web search 上下文
 
 ━━━ 导航 ━━━
-  nav <New chat|Activity feed|My stuff|Agents & skills|Mission control>
-  settings <Capabilities|My computer|My context|Customization>
+  nav <Chat|Feed|Library|Customize|Routines|Apps|Spaces|Mission control>   (旧名 New chat/Activity feed/My stuff/Agents & skills 自动映射)
+  settings <Settings|My context|Capabilities|My computer>   (2026-12:前两项在用户菜单,后两项 = 「Manage data sources and connections」;
+                                                            Customization 新版无入口 → 退 4,set-theme 等同)
   click "<可见文字>"         点任意含该文字的按钮
   click-role "<label>"       按 aria-label 精确点按钮
 
@@ -49,7 +50,9 @@
   feed-done "<条目关键词>"   把 feed 条目标记为 done
   agents [--search "<词>"]   Agents & skills：列出/搜索 agent
   run-agent "<agent名>"      在新对话里 @ 该 agent
-  mission [--filter All|Needs input|Schedules]   Mission Control 运行历史
+  mission [--filter All|Needs input]   Mission Control 运行历史(Schedules → routines)
+  routines [--search "<词>"]   左栏 Routines:列出例程
+  run-routine "<例程名>" --yes  立即执行一次例程(⚠ 真实执行)
   connectors [--search "<词>"]   Capabilities：列出连接器
   artifacts                  My stuff：列出生成的交付物
 
@@ -61,31 +64,43 @@
 """
 import sys, os, time, json, subprocess
 
-def _out_dir() -> str:
-    """默认输出目录:用户私有缓存目录(0700),而不是全局可写的 /tmp。
-
-    ★ 为什么不用 /tmp(bandit B108,PCSR 审核项):/tmp 全局可写且路径可预测,
-      多用户机器上他人可预先创建同名文件或符号链接抢占(symlink attack),
-      导致我们把截图/页面结构写到攻击者能读的位置、或覆盖其它文件。
-      本项目是公开 sample —— 客户会照抄这个模式,所以这里做对更重要。
-    覆盖方式:环境变量 QUICK_OUT_DIR,或命令行显式传路径(接口未变)。
-    """
-    d = os.environ.get("QUICK_OUT_DIR") or os.path.join(
-        os.path.expanduser("~"), ".cache", "quick-control")
-    os.makedirs(d, mode=0o700, exist_ok=True)
-    return d
-
-
-def _out(name: str) -> str:
-    """把一个默认文件名解析成用户私有目录下的绝对路径。"""
-    return os.path.join(_out_dir(), name)
-
-
 PORT = os.environ.get("QUICK_CDP_PORT", "9333")
 CDP = f"http://127.0.0.1:{PORT}"
 APP = "/Applications/Amazon Quick.app/Contents/MacOS/Amazon Quick"
 APP_NAME = "Amazon Quick"
 PH = "Ask a question"
+
+# ---------- 2026-12 改版的界面映射(真机 2026-12-15 逐项点出来的;旧名继续可用,调用方不必改) ----------
+# 左栏:旧名 → 新名。New chat 并入 Chat;Activity feed → Feed;My stuff → Library;Agents & skills → Customize。
+NAV_ALIAS = {"New chat": "Chat", "Activity feed": "Feed", "My stuff": "Library", "Agents & skills": "Customize"}
+NAV_LABELS = ("Chat", "Feed", "Library", "Customize", "Routines", "Apps", "Spaces", "Mission control")
+# 旧 Settings 子页 → 新入口。("menu", X) = 用户菜单里的 X;("button", X) = 主界面上的 X 按钮。
+# 旧「Customization」(主题/发送键/自动化浏览器/回复偏好/feed 源/清空数据)在新版里没找到入口 —— 不猜,显式报错。
+SETTING_ROUTES = {
+    "My context": ("menu", "My context"),
+    "Settings": ("menu", "Settings"), "Account": ("menu", "Settings"),
+    "Capabilities": ("button", "Manage data sources and connections"),
+    "My computer": ("button", "Manage data sources and connections"),
+}
+MISSION_FILTERS = ("All", "Needs input")   # 旧的 Schedules 移到了左栏 Routines
+CLICK_TRY_MS = 3000
+EXIT_MOVED = 4   # 改版后入口未定位(与「失败」1 区分:不是点不到,是不知道该点哪)
+
+
+def nav_label(label: str) -> str:
+    """左栏按钮名:旧名映射到 2026-12 新名,其余原样。"""
+    return NAV_ALIAS.get(label, label)
+
+
+def setting_route(sub: str) -> tuple[str, str] | None:
+    """旧 Settings 子页在新版的入口;None = 新版没有对应入口。"""
+    return SETTING_ROUTES.get(sub)
+
+
+def _moved(what: str) -> None:
+    print(f"✗ {what}:2026-12 改版后未定位到入口(不是点击失败)。先跑 `map` 看当前界面,再补进 SETTING_ROUTES",
+          file=sys.stderr)
+    sys.exit(EXIT_MOVED)
 
 # ---------- 连接底座 ----------
 def _http_ok():
@@ -99,10 +114,10 @@ def ensure():
     if _http_ok():
         print(f"✓ Quick 已在调试模式 (port {PORT})"); return
     if subprocess.run(["pgrep","-f","MacOS/Amazon Quick"],capture_output=True).returncode==0:
-        print("重启 Quick 以开调试端口..."); subprocess.run(["killall",APP_NAME],capture_output=True); time.sleep(2)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        print("重启 Quick 以开调试端口..."); subprocess.run(["killall",APP_NAME],capture_output=True); time.sleep(2)
     subprocess.Popen([APP,f"--remote-debugging-port={PORT}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     for _ in range(25):
-        time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1)
         if _http_ok(): print(f"✓ 已带调试端口启动 (port {PORT})"); return
     print("✗ 无法连接 CDP",file=sys.stderr); sys.exit(1)
 
@@ -121,6 +136,57 @@ def _page():
         if pg: break
     if pg is None: pg=b.contexts[0].pages[0]
     return pw,b,pg
+
+# 卡在「关闭中」的对话框遮罩:data-closed / data-ending-style 都在,却还挂在 DOM 上拦截指针
+_JS_STUCK_OVERLAY = "()=>!!document.querySelector('[data-slot=dialog-overlay][data-ending-style]')"
+_stuck_noted = False
+
+
+def _click(loc, what: str = "") -> None:
+    """先真实点击(isTrusted);被遮挡就退到 DOM click 并在 stderr 留痕。
+    真机 2026-12-15:Base UI 对话框关闭后,遮罩卡在 data-ending-style(窗口在后台时过渡动画不结束),
+    整页 pointer events 被它吃掉 —— 真实点击等满超时。DOM click 不经命中测试,不受影响。
+    检测到卡住的遮罩就直接 DOM click(省每次 3s),每个进程只提示一次。"""
+    global _stuck_noted
+    if loc.page.evaluate(_JS_STUCK_OVERLAY):
+        if not _stuck_noted:
+            print("(有卡在关闭动画里的对话框遮罩,本次全部用 DOM click;重启 Quick 或把窗口切到前台可消除)", file=sys.stderr)
+            _stuck_noted = True
+        loc.evaluate("el => el.click()"); return
+    try:
+        loc.click(timeout=CLICK_TRY_MS)
+    except Exception as e:  # 只吞超时/遮挡;元素不存在时 evaluate 会再抛出,不静默
+        print(f"(click {what or ''}: 真实点击未成功,改用 DOM click —— {type(e).__name__})", file=sys.stderr)
+        loc.evaluate("el => el.click()")
+
+
+# 按「可见文字完全相等」找最内层元素点击 —— 新版的筛选项 / 标签页很多不是 role=button
+_JS_CLICK_TEXT = """([t, scope]) => {
+  // scope = 同时含 scope 与目标文字的最小容器(只含 scope 的最小元素往往就是那个按钮本身)
+  const root = scope ? [...document.querySelectorAll('*')].filter(e => { const s = e.innerText||''; return s.includes(scope) && s.includes(t) && s !== t; })
+                          .sort((a,b)=>a.innerText.length-b.innerText.length)[0] : document.body;
+  if (!root) return false;
+  const hit = [...root.querySelectorAll('button,[role=tab],[role=radio],[role=option],a,span,div')]
+    .filter(e => (e.innerText||'').trim() === t && e.getBoundingClientRect().width > 0)
+    .sort((a,b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0];
+  if (!hit) return false;
+  (hit.closest('button,[role=tab],[role=radio],[role=option],a') || hit).click(); return true;
+}"""
+
+
+def _click_text(pg, text: str, scope: str = "") -> bool:
+    return bool(pg.evaluate(_JS_CLICK_TEXT, [text, scope]))
+
+
+def _btn(pg, name: str, exact: bool = True):
+    return pg.get_by_role("button", name=name, exact=exact).first
+
+
+def _nav(pg, label: str) -> str:
+    new = nav_label(label)
+    _click(_btn(pg, new), new); time.sleep(1.0)
+    return new
+
 
 def _inp(pg): return pg.get_by_placeholder(PH, exact=False)
 def _txt(pg): return pg.evaluate("()=>document.body.innerText")
@@ -145,12 +211,12 @@ def status():
             "model":next((l for l in lines if l in("Quick","Smart","Fast","Balanced")),"?")},ensure_ascii=False))
     finally: b.close();pw.stop()
 
-def screenshot(path=_out("quick.png")):
+def screenshot(path="/tmp/quick.png"):
     pw,b,pg=_page()
     try: pg.screenshot(path=path); print(f"✓ 截图 → {path}")
     finally: b.close();pw.stop()
 
-def do_map(path=_out("quick_screen.json")):
+def do_map(path="/tmp/quick_screen.json"):
     pw,b,pg=_page()
     try:
         d=pg.evaluate(MAPJS); json.dump(d,open(path,"w"),ensure_ascii=False,indent=1)
@@ -179,7 +245,7 @@ def _wait_idle(pg, before_len, timeout=240):
     stable=0; last=""
     dl=time.time()+timeout
     while time.time()<dl:
-        time.sleep(1.5); cur=_txt(pg)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        time.sleep(1.5); cur=_txt(pg)
         gen=_generating(pg)
         if cur==last and not gen: stable+=1
         else: stable=0; last=cur
@@ -199,10 +265,10 @@ def wait_done(timeout=300, start_grace=45):
             # started 目前只作阶段A的记录,下游不读(阶段B 纯看 Stop 按钮消失计数)。
             # 保留赋值不动:是否该据此区分"从未开始生成"属行为变更,另案处理。
             if _generating(pg): started=True; break  # noqa: F841
-            time.sleep(1.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(1.5)
         gone=0
         while time.time()<dl:
-            time.sleep(2)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            time.sleep(2)
             if _generating(pg):
                 gone=0
             else:
@@ -217,7 +283,7 @@ def send(text, wait=True):
     pw,b,pg=_page()
     try:
         box=_inp(pg); box.click(); box.press("Meta+A"); box.press("Backspace")
-        box.type(text,delay=8); time.sleep(0.3)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        box.type(text,delay=8); time.sleep(0.3)
         before=len(_txt(pg)); box.press("Enter")
         if not wait: print("✓ 已发送(不等回复)"); return
         last=_wait_idle(pg, before)
@@ -254,7 +320,7 @@ def stop():
 
 def new_chat():
     pw,b,pg=_page()
-    try: pg.get_by_role("button",name="New chat").first.click();time.sleep(0.6);print("✓ 新对话")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: _nav(pg, "New chat"); print("✓ 新对话")
     finally: b.close();pw.stop()
 
 def regenerate():
@@ -273,7 +339,7 @@ def list_chats():
 
 def open_chat(kw):
     pw,b,pg=_page()
-    try: pg.get_by_role("option",name=kw).first.or_(pg.get_by_text(kw,exact=False).first).click();time.sleep(0.8);print(f"✓ 打开『{kw}』")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: pg.get_by_role("option",name=kw).first.or_(pg.get_by_text(kw,exact=False).first).click();time.sleep(0.8);print(f"✓ 打开『{kw}』")
     finally: b.close();pw.stop()
 
 def delete_chat(kw, yes=False):
@@ -281,7 +347,7 @@ def delete_chat(kw, yes=False):
     pw,b,pg=_page()
     try:
         row=pg.get_by_role("option",name=kw).first; row.hover()
-        pg.get_by_role("button",name="Delete").first.click(); time.sleep(0.4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Delete").first.click(); time.sleep(0.4)
         # 确认弹窗
         for c in ("Delete","确认","Confirm"):
             if pg.get_by_role("button",name=c).count()>0: pg.get_by_role("button",name=c).last.click();break
@@ -291,39 +357,39 @@ def delete_chat(kw, yes=False):
 def search_chats(q):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Search chats").first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        pg.keyboard.type(q,delay=15); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Search chats").first.click(); time.sleep(0.5)
+        pg.keyboard.type(q,delay=15); time.sleep(1)
         print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
 def export():
     pw,b,pg=_page()
-    try: pg.get_by_role("button",name="Export conversation").first.click();time.sleep(0.5);print("✓ 已触发导出")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: pg.get_by_role("button",name="Export conversation").first.click();time.sleep(0.5);print("✓ 已触发导出")
     finally: b.close();pw.stop()
 
 def _open_menu_pick(pg, opener_text, item_text):
     """通用：点开某下拉/菜单再选项。"""
-    pg.get_by_text(opener_text,exact=True).first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-    pg.get_by_text(item_text,exact=False).first.click(); time.sleep(0.4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    pg.get_by_text(opener_text,exact=True).first.click(); time.sleep(0.5)
+    pg.get_by_text(item_text,exact=False).first.click(); time.sleep(0.4)
 
 def set_model(name):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Smart").or_(pg.get_by_role("button",name="Fast")).or_(pg.get_by_role("button",name="Balanced")).first.click();time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Smart").or_(pg.get_by_role("button",name="Fast")).or_(pg.get_by_role("button",name="Balanced")).first.click();time.sleep(0.5)
         pg.get_by_text(name,exact=False).first.click(); print(f"✓ 模型 → {name}")
     finally: b.close();pw.stop()
 
 def set_effort(level):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Smart").first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Smart").first.click(); time.sleep(0.5)
         pg.get_by_role("button",name=level,exact=True).first.click(); print(f"✓ 思考强度 → {level}")
     finally: b.close();pw.stop()
 
 def set_mode(name):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Quick",exact=True).first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Quick",exact=True).first.click(); time.sleep(0.5)
         pg.get_by_text(name,exact=False).first.click(); print(f"✓ 模式 → {name}")
     finally: b.close();pw.stop()
 
@@ -332,31 +398,36 @@ def attach(path):
     pw,b,pg=_page()
     try:
         with pg.expect_file_chooser(timeout=8000) as fc:
-            pg.get_by_role("button",name="Add context").first.click(); time.sleep(0.3)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            pg.get_by_role("button",name="Add context").first.click(); time.sleep(0.3)
             pg.get_by_text("Upload files",exact=False).first.click()
-        fc.value.set_files(path); time.sleep(0.5); print(f"✓ 已上传 {path}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        fc.value.set_files(path); time.sleep(0.5); print(f"✓ 已上传 {path}")
     finally: b.close();pw.stop()
 
 def add_context_item(item):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Add context").first.click(); time.sleep(0.4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Add context").first.click(); time.sleep(0.4)
         pg.get_by_text(item,exact=False).first.click(); print(f"✓ Add context → {item}")
     finally: b.close();pw.stop()
 
 def nav(label):
     pw,b,pg=_page()
-    try: pg.get_by_role("button",name=label).first.click();time.sleep(0.6);print(f"✓ 导航: {label}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: new=_nav(pg, label); print(f"✓ 导航: {new}" + (f"(旧名 {label})" if new != label else ""))
     finally: b.close();pw.stop()
 
 def _click_setting(pg, sub):
-    """点 Settings 子项。这些 button.settings-sub-item 被 chat-section 覆盖，
-    普通/force click 会被遮挡，必须用 JS click。"""
-    btn=pg.locator("button.settings-sub-item", has_text=sub).first
-    if btn.count()==0:
-        pg.get_by_role("button",name="Settings").first.click(); time.sleep(0.7)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        btn=pg.locator("button.settings-sub-item", has_text=sub).first
-    btn.evaluate("el => el.click()"); time.sleep(0.9)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    """打开旧 Settings 子页在新版的对应入口(SETTING_ROUTES);没有对应入口 ⇒ 退 EXIT_MOVED。"""
+    route = setting_route(sub)
+    if route is None:
+        _moved(f"Settings → {sub}")
+    kind, label = route
+    if kind == "menu":
+        _click(pg.get_by_role("button", name="User menu", exact=False).first, "User menu"); time.sleep(0.6)
+        _click(pg.get_by_role("menuitem", name=label, exact=True).first, label)
+    else:
+        _nav(pg, "Chat")   # 「Manage data sources…」只在聊天页的输入框旁
+        _click(_btn(pg, label, exact=False), label)
+    time.sleep(1.5)
 
 def settings(sub):
     pw,b,pg=_page()
@@ -366,20 +437,20 @@ def settings(sub):
 
 def click(text):
     pw,b,pg=_page()
-    try: pg.get_by_text(text,exact=False).first.click();time.sleep(0.4);print(f"✓ 点: {text}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: pg.get_by_text(text,exact=False).first.click();time.sleep(0.4);print(f"✓ 点: {text}")
     finally: b.close();pw.stop()
 
 def click_role(label):
     pw,b,pg=_page()
-    try: pg.get_by_role("button",name=label).first.click();time.sleep(0.4);print(f"✓ 点: {label}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: pg.get_by_role("button",name=label).first.click();time.sleep(0.4);print(f"✓ 点: {label}")
     finally: b.close();pw.stop()
 
 def feed(ask=None):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Activity feed").first.click(); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        _nav(pg, "Feed")
         if ask:
-            pg.get_by_role("button",name="Ask Quick about your feed").first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            pg.get_by_role("button",name="Ask Quick about your feed").first.click(); time.sleep(0.5)
             box=_inp(pg); box.click(); box.type(ask,delay=8); box.press("Enter")
             print(_wait_idle(pg,len(_txt(pg)))[-800:])
         else:
@@ -389,7 +460,7 @@ def feed(ask=None):
 def feed_done(kw):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Activity feed").first.click(); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        _nav(pg, "Feed")
         # 找到含 kw 的条目附近的 Mark as done
         pg.get_by_role("button",name="Mark as done").first.click(); print("✓ 标记完成(第一条)")
     finally: b.close();pw.stop()
@@ -397,17 +468,20 @@ def feed_done(kw):
 def agents(search=None):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Agents & skills").first.click(); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
         if search:
-            pg.get_by_placeholder("Search agents",exact=False).first.fill(search); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        print(_txt(pg)[:1500])
+            # 新版 agent 搜索在输入框左侧的 agent 选择器(按钮名是当前 agent,默认「Quick」)里
+            _nav(pg, "Chat"); _click(_btn(pg, "Quick"), "agent picker"); time.sleep(0.8)
+            pg.get_by_placeholder("Search agents", exact=False).first.fill(search); time.sleep(1.2)
+            print(pg.get_by_role("dialog").filter(has=pg.get_by_placeholder("Search agents", exact=False)).first.inner_text()[:1500])
+        else:
+            _nav(pg, "Agents & skills"); print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
 def run_agent(name):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="New chat").first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        box=_inp(pg); box.click(); box.type("@"+name,delay=25); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="New chat").first.click(); time.sleep(0.5)
+        box=_inp(pg); box.click(); box.type("@"+name,delay=25); time.sleep(1)
         pg.keyboard.press("Enter")  # 选中第一个匹配
         print(f"✓ 已 @{name}（可继续 send 指令）")
     finally: b.close();pw.stop()
@@ -415,33 +489,38 @@ def run_agent(name):
 def mission(flt=None):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Mission control").first.click(); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        if flt: pg.get_by_role("button",name=flt,exact=True).first.click(); time.sleep(0.6)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        print(_txt(pg)[:1800])
+        if flt == "Schedules":
+            print("(Schedules 已移到左栏 Routines ⇒ 改跑 `routines`)", file=sys.stderr); _routines(pg, None); return
+        # 按钮是开关:面板已开着再点就关了 ⇒ 先看面板在不在(面板里一定有「Needs input」)
+        if not pg.evaluate(_JS_MISSION_OPEN):
+            _click(_btn(pg, "Mission control"), "Mission control"); time.sleep(1.2)
+        if flt and not _click_text(pg, flt, scope="Mission control"):
+            print(f"✗ Mission control 里没有筛选项『{flt}』(新版只有 {' / '.join(MISSION_FILTERS)})", file=sys.stderr); sys.exit(1)
+        time.sleep(0.8)
+        print((pg.evaluate(_JS_MISSION_TEXT) or _txt(pg))[:1800])
     finally: b.close();pw.stop()
 
 def connectors(search=None):
     pw,b,pg=_page()
     try:
         _click_setting(pg, "Capabilities")
-        if search: pg.get_by_placeholder("Search connectors",exact=False).first.fill(search); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        if search: pg.get_by_placeholder("Search connectors",exact=False).first.fill(search); time.sleep(1)
         print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
 def artifacts():
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="My stuff").first.click(); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
-        print(_txt(pg)[:1500])
+        _nav(pg, "My stuff"); print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
 # ───────── 消息操作（悬停消息后出现的操作栏）─────────
 def _hover_last_quick(pg):
     """悬停到最后一条 Quick(assistant) 回复气泡上，露出 .message-action-bar 操作栏。"""
     try:
-        pg.locator(".message.assistant").last.hover(timeout=5000); time.sleep(0.5); return True  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.locator(".message.assistant").last.hover(timeout=5000); time.sleep(0.5); return True
     except Exception:
-        try: pg.locator(".message.assistant").last.scroll_into_view_if_needed(); pg.locator(".message.assistant").last.hover(); time.sleep(0.5); return True  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        try: pg.locator(".message.assistant").last.scroll_into_view_if_needed(); pg.locator(".message.assistant").last.hover(); time.sleep(0.5); return True
         except Exception: return False
 
 # 实测消息操作栏：user=[Copy,Reply in thread,Edit message] assistant=[Agent actions,Copy,Reply in thread,Add reaction]
@@ -457,19 +536,19 @@ def msg_copy():
 
 def msg_react():
     pw,b,pg=_page()
-    try: print("✓ 已打开表情反应" if _act_in(pg,".message.assistant","Add reaction") else "✗ 未找到"); time.sleep(0.4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: print("✓ 已打开表情反应" if _act_in(pg,".message.assistant","Add reaction") else "✗ 未找到"); time.sleep(0.4)
     finally: b.close();pw.stop()
 
 def msg_reply():
     pw,b,pg=_page()
-    try: print("✓ 已在线程回复最后一条" if _act_in(pg,".message.assistant","Reply in thread") else "✗ 未找到"); time.sleep(0.4)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: print("✓ 已在线程回复最后一条" if _act_in(pg,".message.assistant","Reply in thread") else "✗ 未找到"); time.sleep(0.4)
     finally: b.close();pw.stop()
 
 def msg_edit():
     """编辑用户自己最后一条消息(进入可编辑态)。"""
     pw,b,pg=_page()
     try:
-        ok=_act_in(pg,".message.user","Edit message"); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        ok=_act_in(pg,".message.user","Edit message"); time.sleep(0.5)
         print("✓ 已进入编辑态" if ok else "✗ 未找到 Edit message")
     finally: b.close();pw.stop()
 
@@ -477,7 +556,7 @@ def msg_more():
     """assistant 消息的 Agent actions 菜单(重生成/分享等)。"""
     pw,b,pg=_page()
     try:
-        _act_in(pg,".message.assistant","Agent actions"); time.sleep(0.6)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        _act_in(pg,".message.assistant","Agent actions"); time.sleep(0.6)
         items=pg.evaluate("""()=>[...document.querySelectorAll('[role=menuitem]')].map(e=>(e.innerText||'').trim()).filter(Boolean)""")
         print("Agent actions 菜单:", items if items else "(无弹出，可能需重试)")
     finally: b.close();pw.stop()
@@ -485,13 +564,13 @@ def msg_more():
 # ───────── 顶栏：任务列表 / 会话标签 ─────────
 def task_list():
     pw,b,pg=_page()
-    try: pg.get_by_role("button",name="Task list").first.click(); time.sleep(0.8); print(_txt(pg)[:1500])  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+    try: pg.get_by_role("button",name="Task list").first.click(); time.sleep(0.8); print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
 def session_tabs():
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Session tabs").first.click(); time.sleep(0.6)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Session tabs").first.click(); time.sleep(0.6)
         print(_txt(pg)[:1200])
     finally: b.close();pw.stop()
 
@@ -507,7 +586,7 @@ def add_folder_dialog():
     pw,b,pg=_page()
     try:
         _click_setting(pg,"My computer")
-        pg.get_by_role("button",name="Add Folder").first.click(); time.sleep(0.8)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Add Folder").first.click(); time.sleep(0.8)
         print("✓ 已触发 Add Folder（系统文件夹选择器已弹出，需手动选或用 folder-pick）")
     finally: b.close();pw.stop()
 
@@ -515,7 +594,7 @@ def remove_folder():
     pw,b,pg=_page()
     try:
         _click_setting(pg,"My computer")
-        pg.get_by_role("button",name="Remove folder").first.click(); time.sleep(0.5); print("✓ 已移除第一个文件夹")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Remove folder").first.click(); time.sleep(0.5); print("✓ 已移除第一个文件夹")
     finally: b.close();pw.stop()
 
 # ───────── Capabilities：连接器 ─────────
@@ -523,7 +602,7 @@ def refresh_connections():
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Capabilities")
-        pg.get_by_role("button",name="Refresh connections").first.click(); time.sleep(1); print("✓ 已刷新连接")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Refresh connections").first.click(); time.sleep(1); print("✓ 已刷新连接")
     finally: b.close();pw.stop()
 
 # ───────── My context：知识图谱 / 记忆 ─────────
@@ -532,7 +611,7 @@ def context_graph(search=None):
     try:
         _click_setting(pg,"My context")
         if search:
-            pg.get_by_placeholder("Search entities",exact=False).first.fill(search); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+            pg.get_by_placeholder("Search entities",exact=False).first.fill(search); time.sleep(1)
         print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
@@ -540,7 +619,8 @@ def context_memory():
     pw,b,pg=_page()
     try:
         _click_setting(pg,"My context")
-        pg.get_by_role("tab",name="Memory").first.click(); time.sleep(1)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        if not _click_text(pg, "Memories"): print("✗ 没找到 Memories 标签", file=sys.stderr); sys.exit(1)
+        time.sleep(1.2)
         print(_txt(pg)[:1500])
     finally: b.close();pw.stop()
 
@@ -549,9 +629,9 @@ def refresh_graph():
     try:
         _click_setting(pg,"My context")
         # graph 标签下是 "Refresh graph"，Memory 标签下是 "Refresh memories"
-        for name in ("Refresh graph","Refresh memories"):
+        for name in ("Refresh graph","Refresh memories","Refresh"):
             if pg.get_by_role("button",name=name).count()>0:
-                pg.get_by_role("button",name=name).first.click(); time.sleep(1); print(f"✓ {name}"); return  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+                pg.get_by_role("button",name=name).first.click(); time.sleep(1); print(f"✓ {name}"); return
         print("(未找到刷新按钮，可能当前标签无此操作)")
     finally: b.close();pw.stop()
 
@@ -560,28 +640,28 @@ def set_theme(name):
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Customization")
-        pg.get_by_role("button",name=name,exact=False).first.click(); time.sleep(0.5); print(f"✓ 主题 → {name}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name=name,exact=False).first.click(); time.sleep(0.5); print(f"✓ 主题 → {name}")
     finally: b.close();pw.stop()
 
 def set_feed_interval(val):
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Customization")
-        pg.locator("select").filter(has_text="Every").first.select_option(label=val); time.sleep(0.4); print(f"✓ feed 频率 → {val}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.locator("select").filter(has_text="Every").first.select_option(label=val); time.sleep(0.4); print(f"✓ feed 频率 → {val}")
     finally: b.close();pw.stop()
 
 def set_send_key(val):
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Customization")
-        pg.locator("select").filter(has_text="Enter").first.select_option(label=val); time.sleep(0.4); print(f"✓ 发送键 → {val}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.locator("select").filter(has_text="Enter").first.select_option(label=val); time.sleep(0.4); print(f"✓ 发送键 → {val}")
     finally: b.close();pw.stop()
 
 def set_browser(name):
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Customization")
-        pg.get_by_role("radio",name=name,exact=False).first.click(); time.sleep(0.4); print(f"✓ 自动化浏览器 → {name}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("radio",name=name,exact=False).first.click(); time.sleep(0.4); print(f"✓ 自动化浏览器 → {name}")
     finally: b.close();pw.stop()
 
 def set_response_pref(text):
@@ -590,14 +670,14 @@ def set_response_pref(text):
         _click_setting(pg,"Customization")
         ta=pg.get_by_placeholder("Response preferences",exact=False).first
         ta.click(); ta.fill(text)
-        pg.get_by_role("button",name="Save preferences").first.click(); time.sleep(0.5); print("✓ 已保存回复偏好")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Save preferences").first.click(); time.sleep(0.5); print("✓ 已保存回复偏好")
     finally: b.close();pw.stop()
 
 def toggle_feed_source(name):
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Customization")
-        pg.get_by_role("button",name=name,exact=False).first.click(); time.sleep(0.4); print(f"✓ 已切换 feed 源: {name}")  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name=name,exact=False).first.click(); time.sleep(0.4); print(f"✓ 已切换 feed 源: {name}")
     finally: b.close();pw.stop()
 
 def clear_all_data(yes=False):
@@ -605,8 +685,38 @@ def clear_all_data(yes=False):
     pw,b,pg=_page()
     try:
         _click_setting(pg,"Customization")
-        pg.get_by_role("button",name="Clear all data").first.click(); time.sleep(0.5)  # nosemgrep: arbitrary-sleep -- 浏览器/应用自动化必须等渲染或 CDP 响应,非忙等
+        pg.get_by_role("button",name="Clear all data").first.click(); time.sleep(0.5)
         print("✓ 已触发 Clear all data（如有确认弹窗需再确认）")
+    finally: b.close();pw.stop()
+
+_JS_MISSION_OPEN = """()=>[...document.querySelectorAll('aside,[role=complementary],[role=dialog],section')]
+  .some(e=>e.getBoundingClientRect().width>0 && (e.innerText||'').includes('Mission control') && (e.innerText||'').includes('Needs input'))"""
+
+_JS_MISSION_TEXT = """()=>{const c=[...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().width>0
+  && (e.innerText||'').includes('Mission control') && (e.innerText||'').includes('Needs input'))
+  .sort((a,b)=>a.innerText.length-b.innerText.length); return c.length ? c[0].innerText : null}"""
+
+def _routines(pg, search):
+    _nav(pg, "Routines")
+    if search:
+        pg.get_by_placeholder("Search routines", exact=False).first.fill(search); time.sleep(1.2)
+    names = pg.evaluate("""()=>[...document.querySelectorAll('main h2,main h3')].map(h=>h.innerText.trim()).filter(Boolean)""")
+    print("\n".join(names) if names else "(没有例程)")
+
+def routines(search=None):
+    pw,b,pg=_page()
+    try: _routines(pg, search)
+    finally: b.close();pw.stop()
+
+def run_routine(name, yes=False):
+    """立刻跑一次例程 —— 会真的执行(发邮件/写数据都可能),必须 --yes。"""
+    if not yes: print("⚠ run-routine 会真实执行该例程,需加 --yes 确认", file=sys.stderr); sys.exit(1)
+    pw,b,pg=_page()
+    try:
+        _nav(pg, "Routines")
+        btn = pg.get_by_role("button", name=f"Run {name}", exact=False).first
+        if btn.count() == 0: print(f"✗ 没找到例程『{name}』的 Run 按钮(先跑 routines 看准名字)", file=sys.stderr); sys.exit(1)
+        _click(btn, f"Run {name}"); time.sleep(1); print(f"✓ 已触发例程『{name}』")
     finally: b.close();pw.stop()
 
 def do_eval(js):
@@ -627,8 +737,8 @@ def main():
         return a[a.index(flag)+1] if flag in a and a.index(flag)+1<len(a) else d
     if c=="ensure": ensure()
     elif c=="status": status()
-    elif c=="screenshot": screenshot(a[0] if a and not a[0].startswith("-") else _out("quick.png"))
-    elif c=="map": do_map(a[0] if a else _out("quick_screen.json"))
+    elif c=="screenshot": screenshot(a[0] if a and not a[0].startswith("-") else "/tmp/quick.png")
+    elif c=="map": do_map(a[0] if a else "/tmp/quick_screen.json")
     elif c in ("send","ask"): send(a[0], wait=not opt("--no-wait"))
     elif c=="type": type_only(a[0])
     elif c=="clear-input": clear_input()
@@ -686,6 +796,8 @@ def main():
     elif c=="set-response-pref": set_response_pref(a[0])
     elif c=="toggle-feed-source": toggle_feed_source(a[0])
     elif c=="clear-all-data": clear_all_data(yes=opt("--yes"))
+    elif c=="routines": routines(search=val("--search"))
+    elif c=="run-routine": run_routine(a[0], yes=opt("--yes"))
     elif c=="eval": do_eval(a[0])
     elif c=="wait-idle": wait_idle(a[0] if a else 180)
     elif c=="wait-done": wait_done(int(a[0]) if a else 300)

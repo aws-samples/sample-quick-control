@@ -1,5 +1,6 @@
 """单元测试:纯函数逻辑,不需要真机在跑。
-覆盖 chrome_as.py 的映射表/常量与 web_ensure.py 的路径推导。
+覆盖 chrome_as.py 的映射表/常量、web_urls 的 URL 约定、quick_ctl 的界面映射。
+web_ensure 的测试在 test_web_ensure.py(它是本机专属实现,公开版有自己的一份)。
 演示剧本测试已随 demo.py 迁到 PPT repo。"""
 import os
 import sys
@@ -8,7 +9,6 @@ SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, SCRIPTS)
 
 import chrome_as  # noqa: E402
-import web_ensure  # noqa: E402
 
 
 # ---------- chrome_as:_as_string 是 v1.x AppleScript 遗留纯函数 ----------
@@ -24,7 +24,7 @@ def test_as_string_wraps_plain():
     assert chrome_as._as_string("库") == '"库"'
 
 
-# ---------- chrome_as:网页版 11 区别名映射 ----------
+# ---------- chrome_as:网页版 13 区别名映射 ----------
 
 def test_area_alias_english():
     assert chrome_as.AREA_ALIAS["spaces"] == "spaces"
@@ -33,14 +33,15 @@ def test_area_alias_english():
 def test_area_alias_chinese():
     assert chrome_as.AREA_ALIAS["空间"] == "spaces"
     assert chrome_as.AREA_ALIAS["控制面板"] == "dashboards"
-    assert chrome_as.AREA_ALIAS["流程"] == "flows"
+    assert chrome_as.AREA_ALIAS["流程"] == "customize?tab=flows"   # 2026-12 改版:流程并入「自定义」
+    assert chrome_as.AREA_ALIAS["我的内容"] == "library"            # 改名为「资料库」
 
-def test_area_alias_covers_all_11():
-    # 11 个区都要能解析到 5 个不同 slug 前缀
-    slugs = {chrome_as.AREA_ALIAS[k] for k in
-             ["mystuff", "spaces", "research", "agents", "apps", "flows",
-              "analyses", "dashboards", "data", "personal", "shared"]}
-    assert len(slugs) == 11
+def test_area_alias_covers_all_areas():
+    # 每个规范区名都能解析,且两两落到不同页面(重名 = 两个区其实打开同一页)
+    slugs = [chrome_as.AREA_ALIAS[k] for k in chrome_as.AREAS]
+    assert len(set(slugs)) == len(chrome_as.AREAS) == 13
+    assert chrome_as.AREA_ALIAS["信息流"] == "feed"
+    assert chrome_as.AREA_ALIAS["例程"] == "routines"
 
 
 # ---------- chrome_as:视图/筛选/分页 映射表存在且非空 ----------
@@ -61,15 +62,9 @@ def test_page_map_directions():
 # ---------- chrome_as:CDP 相关常量与 URL 拼装 ----------
 
 def test_web_base_is_quicksight():
-    """WEB_BASE 必须是 https 的 Quick 网页版地址,且以 / 结尾。
-
-    QUICK_WEB_BASE 允许整体覆盖(自建代理/私有域),那种情况下只校验形状 ——
-    "默认值指向 quicksight 公开域"这条由下面的源码断言守。
-    """
     assert chrome_as.WEB_BASE.startswith("https://")
+    assert "quicksight.aws.amazon.com" in chrome_as.WEB_BASE
     assert chrome_as.WEB_BASE.endswith("/"), "WEB_BASE 需以 / 结尾才能直接拼 slug"
-    if not os.environ.get("QUICK_WEB_BASE"):
-        assert "quicksight.aws.amazon.com" in chrome_as.WEB_BASE
 
 
 def test_area_url_composition():
@@ -92,86 +87,58 @@ def test_click_selector_covers_interactive_roles():
         assert part in sel
 
 
-# ---------- web_ensure:路径与端口推导 ----------
-
-def test_web_ensure_default_port():
-    assert web_ensure.PORT == os.environ.get("QUICK_WEB_CDP_PORT", "9445")
+# ---------- quick_ctl:2026-12 桌面端改版的界面映射(真机 2026-12-15) ----------
+import quick_ctl  # noqa: E402
 
 
-def test_web_ensure_shares_port_env_with_chrome_as():
-    """两个脚本必须用同一端口,否则一个起实例、另一个连不上。"""
-    assert web_ensure.PORT == chrome_as.PORT
+def test_nav_label_maps_old_names_onto_new_sidebar():
+    # 调用方(脚本、旧文档)还在用旧名 —— 每个旧名都必须落到新版左栏真实存在的按钮
+    for old in ("New chat", "Activity feed", "My stuff", "Agents & skills"):
+        assert quick_ctl.nav_label(old) in quick_ctl.NAV_LABELS, old
+    assert quick_ctl.nav_label("Activity feed") == "Feed"
+    assert quick_ctl.nav_label("Routines") == "Routines"   # 新名原样
 
 
-def test_web_ensure_profile_is_dedicated_dir():
-    """CDP 实例必须用独立的持久 profile,不能落在日常主 profile 上。
-
-    主 profile 通常不开 --remote-debugging-port,且拿它当调试目标会干扰日常浏览。
-    """
-    prof = str(web_ensure.PROFILE)
-    assert prof, "PROFILE 不能为空"
-    assert "Library/Application Support/Google/Chrome" not in prof, \
-        "不得把主 Chrome 的 user-data-dir 当 CDP profile"
+def test_setting_route_refuses_to_guess_missing_entries():
+    # Customization 在新版没找到入口 ⇒ 必须是 None(调用方退 EXIT_MOVED),而不是猜一个去点
+    assert quick_ctl.setting_route("Customization") is None
+    assert quick_ctl.setting_route("My context") == ("menu", "My context")
+    assert quick_ctl.setting_route("Capabilities") == ("button", "Manage data sources and connections")
+    assert quick_ctl.EXIT_MOVED not in (0, 1, 2)
 
 
-def test_status_json_contract():
-    """status 的 JSON 契约:四个必需键在,且不含已下线的键。"""
-    import io
-    import json as _json
-    from contextlib import redirect_stdout
-
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        web_ensure.status()
-    d = _json.loads(buf.getvalue())
-    for k in ("cdp_ok", "signed_in", "url", "tabs"):
-        assert k in d, f"status JSON 缺键 {k!r}"
-    assert "manifest_ok" not in d, "manifest_ok 是已下线的键,不应回归到 status 契约里"
+# ---------- web_urls:URL 约定的唯一来源 ----------
+import web_urls  # noqa: E402
 
 
-def test_unauth_markers_catch_login_urls(monkeypatch):
-    """登录页判据:通用的 signin / login / authorize / oauth / sso 路径都要判为未登录。
-
-    默认值故意不绑定任何具体身份提供方 —— 断言用 example.com 占位域,证明的是
-    "URL 里出现登录/授权路径关键词即视为未登录"这条逻辑本身。
-    delenv:本项测的是【默认】判据,不能被开发机上已 export 的覆盖值搅成假红。
-    """
-    monkeypatch.delenv("QUICK_UNAUTH_MARKERS", raising=False)
-    for url in (
-        "https://auth.example.com/login?next=x",
-        "https://idp.example.com/oauth2/authorize?a=b",
-        "https://sso.example.org/saml/start",
-        "https://us-east-1.quicksight.aws.amazon.com/sn/auth/signin?redirect_uri=x",
-    ):
-        assert any(m in url.lower() for m in web_ensure.unauth_markers()), url
+def test_web_urls_urls_compose_from_one_root():
+    assert web_urls.WEB_BASE.endswith("/start/")
+    assert web_urls.APPS_BASE == web_urls.ACCOUNT_ROOT + "apps"
+    assert web_urls.SPACES_BASE.endswith("/spaces/")
+    assert chrome_as.WEB_BASE == web_urls.WEB_BASE      # 不许再出现第二份
 
 
-def test_unauth_markers_pass_real_app_url(monkeypatch):
-    monkeypatch.delenv("QUICK_UNAUTH_MARKERS", raising=False)
-    url = "https://us-east-1.quicksight.aws.amazon.com/sn/account/your-quick-account/start/spaces"
-    assert not any(m in url.lower() for m in web_ensure.unauth_markers())
+def test_web_urls_rel_hides_account_segment():
+    u = web_urls.APPS_BASE + "/abc/edit"
+    assert web_urls.rel(u) == "apps/abc/edit"
+    assert web_urls.ACCOUNT not in web_urls.rel(web_urls.WEB_BASE + "feed")
+    assert web_urls.rel("https://elsewhere/x") == "https://elsewhere/x"   # 非本账户 URL 原样
 
 
-def test_unauth_markers_env_override(monkeypatch):
-    """QUICK_UNAUTH_MARKERS 可整体覆盖判据 —— 内部 IdP 域名靠配置注入,不进代码。"""
-    monkeypatch.setenv("QUICK_UNAUTH_MARKERS", "my-idp, corp-auth ")
-    assert web_ensure.unauth_markers() == ("my-idp", "corp-auth")
-    # 空/全空白视为未设置 → 回落默认,避免"配错就等于关掉判据"
-    monkeypatch.setenv("QUICK_UNAUTH_MARKERS", "  ,  ")
-    assert web_ensure.unauth_markers() == web_ensure.DEFAULT_UNAUTH_MARKERS
+# ---------- chrome_as:App 写命令按 id 精确定位(2026-12-15) ----------
+
+def test_app_ids_in_dedupes_in_order():
+    a, b = "11111111-2222-4333-8444-555555555555", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    html = f'<a href="/apps/{a}/view">x</a><a href="/apps/{b}/edit"></a><a href="/apps/{a}/edit"></a>'
+    assert chrome_as.app_ids_in(html) == [a, b]
+    assert chrome_as.app_ids_in("") == []
 
 
-def test_web_base_account_comes_from_env():
-    """起始 URL 的账户名必须来自环境变量,源码里只留占位符 —— 不内置任何具体账户。
-
-    断言打在**源码**上而不是 WEB_BASE 的值上:值会随本机 env 变化,
-    "代码里没有硬编码账户"这件事才是要守住的不变量。
-    """
-    for name in ("web_ensure.py", "chrome_as.py"):
-        with open(os.path.join(SCRIPTS, name), encoding="utf-8") as f:
-            src = f.read()
-        assert "QUICK_WEB_ACCOUNT" in src, f"{name} 未把账户名做成可配置"
-        assert "your-quick-account" in src, f"{name} 的默认账户名不是占位符"
-    # 拼接结果必须以 / 结尾,否则 WEB_BASE + slug 会粘成一段
-    for mod in (web_ensure, chrome_as):
-        assert mod.WEB_BASE.endswith("/")
+def test_need_app_rejects_missing_or_malformed_id(capsys):
+    import pytest
+    good = "11111111-2222-4333-8444-555555555555"
+    assert chrome_as.need_app(["发布", "--app", good.upper()]) == good
+    for bad in ([], ["--app"], ["--app", "abc"], ["--app", good + "0"], ["--app", "../" + good]):
+        with pytest.raises(SystemExit) as e:
+            chrome_as.need_app(bad)
+        assert e.value.code == 2, bad
