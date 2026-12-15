@@ -17,11 +17,20 @@
 | 8 | 对外数字现算 | 手改测试数要同步多处 | `tools/numbers.py --check`(中英 README) |
 | 9 | 删死代码 | `crawl_web_deep.py` / `probe_web_areas.py` 从未迁到 CDP | 由 `pipeline_doctor` 路由检查取代 |
 
+## ✅ v2.4.0(2026-12-16)
+
+| # | 条目 | 出处 | 结果 |
+|---|---|---|---|
+| 1 | 桌面端个性化命令 | 旧 Customization 页拆散后一律退 4 | 5 条按新入口重写 + 2 条只读新命令;改完回读 |
+| 2 | `set-model` / `set-effort` | 新版模型菜单结构变了 | `menuitemcheckbox` + Thinking 子菜单;往返验证通过 |
+| 3 | `nav Feed` 有未读时超时 30s | 按钮名带未读徽标 | 认徽标 + 限定左栏 `<nav>` |
+| 4 | Settings 子页「点了没到」 | `page.url` 滞后 | 改用 `location.href` |
+
 ## ⏸ 暂缓
 
 | 条目 | 为什么暂缓 | 解锁条件 |
 |---|---|---|
-| 桌面端「个性化」7 条命令(主题 / 发送键 / 自动化浏览器 / 回复偏好 / feed 源 / 清空数据) | 新版没找到入口;现退 4,不猜 | 找到新入口后补进 `quick_ctl.SETTING_ROUTES` |
-| `set-model` / `set-effort` 复验 | 新版模型菜单只剩 Thinking 档位,语义变了 | 有切模型的真实需求时 |
+| `set-feed-interval` / `clear-all-data` | 新版界面已无对应设置;现退 4 | Quick 重新提供入口时 |
+| `toggle-feed-source` 翻转 / `set-theme` 切换的真机实改 | 会动 feed 来源与界面外观;与已往返验证的命令同一代码路径 | 需要用到时顺手验 |
 | 选择题自动作答 | 选项含「删除板块」「修改现有内容」,替人选可能改坏内容 | 有只含安全选项的场景再议 |
 | 脚本输出英文化 | stdout 人读消息目前是中文;退出码与 JSON 契约已是英文 | 有非中文用户提出需求时 |

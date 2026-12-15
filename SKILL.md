@@ -78,7 +78,7 @@ make doctor APP=<app_id>       # 网页通道 + 流水线只读体检(Quick 改�
 | 连接 | `ensure` `status` `screenshot` `map` | map = dump 当前屏所有可点元素 |
 | 对话 | `send` `ask` `type` `clear-input` `read [--full]` `stop` `new-chat` `regenerate` `wait-done` | `type` 只输入不发(现场演示用) |
 | 历史 | `list-chats` `open-chat` `delete-chat --yes` `search-chats` `export` | |
-| 模型 | `set-model` `set-effort` `set-mode` | ⚠️ 2026-12:模型菜单只剩 Thinking 档位,未复验 |
+| 模型 | `set-model <Fast\|Balanced\|Smart>` `set-effort <Off\|Low\|Medium\|High>` `set-mode` | 模型菜单 → Thinking 子菜单;右侧 Feed 面板开着时模型按钮被收起,命令会先关面板 |
 | 上下文 | `attach <文件>` `add-folder` `add-space` `web-search-toggle` | +号菜单 4 项 |
 | 导航 | `nav <Chat\|Feed\|Library\|Customize\|Routines\|Apps\|Spaces\|Mission control>` `settings <Settings\|My context\|Capabilities\|My computer>` | 旧名自动映射(`NAV_ALIAS`);Settings / My context 在用户菜单,Capabilities = 「Manage data sources and connections」 |
 | 功能区 | `feed [--ask]` `feed-done` `agents [--search]` `run-agent <名>` `mission [--filter All\|Needs input]` `routines [--search]` `run-routine <名> --yes` `connectors [--search]` `artifacts` | Mission control 是开关面板(已开不再点);Schedules → `routines` |
@@ -86,10 +86,10 @@ make doctor APP=<app_id>       # 网页通道 + 流水线只读体检(Quick 改�
 | 顶栏 | `task-list` `session-tabs` | 需在对话页 |
 | 本地文件 | `list-folders` `add-folder-dialog` `remove-folder` | |
 | 连接器 / 记忆 | `refresh-connections` `context-graph [--search]` `context-memory` `refresh-graph` | |
-| 个性化 | `set-theme` `set-feed-interval` `set-send-key` `set-browser` `set-response-pref` `toggle-feed-source` `clear-all-data --yes` | ⚠️ 2026-12 改版后入口未定位 ⇒ 退 4 |
+| 个性化 | `settings-show`(只读 JSON) `set-theme <Light\|Dark\|System>` `set-send-key <Enter\|Cmd+Enter\|Ctrl+Enter>` `set-browser <名>` `set-response-pref "<文本>"` `feed-sources`(只读) `toggle-feed-source <名> [on\|off]` | Settings 子页 Appearance / General / Chat + Feed「More feed actions → Feed settings」。已是目标值不点,改完回读;选项按「完全相等 → 唯一前缀」对,对不上退 2。`set-feed-interval` / `clear-all-data` 新版已无 ⇒ 退 4 |
 | 逃生舱 | `click "<文字>"` `click-role "<label>"` `eval "<js>"` `wait-idle` | |
 
-桌面端 UI 2026-12-15 按新版逐区复验(导航 / feed / mission / routines / 设置 / 记忆 / 连接器,只读,各 2–4s)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。
+桌面端 UI 2026-12-15 按新版逐区复验(导航 / feed / mission / routines / 设置 / 记忆 / 连接器,只读,各 2–4s);2026-12-16 个性化与模型命令真机往返验证(改 → 回读 → 改回)。地址判断用 `location.href`,不用 `pg.url`(SPA 内跳转后会滞后)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。
 
 ### 桌面 vs 网页:谁能做什么
 

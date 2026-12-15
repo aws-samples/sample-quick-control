@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-159%20(151%2B8%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-19%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.3.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-167%20(158%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-24%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-2.4.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
@@ -67,7 +67,7 @@
 
 ## ✨ 能干什么
 
-- 🖥️ **桌面端 60 个命令**：对话 / 历史 / 附件 / Feed / Routines / Customize / Mission control / 设置 / 消息操作 —— 按 2026-12 改版后的新左栏逐区复验；旧命令名自动映射，入口已不存在的命令退 **4**，不猜着点
+- 🖥️ **桌面端 62 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
 - 🗣️ **自然语言触发**：Research 深度研究、一句话生成 App、Flows 定时任务、Chat agents
 - 🌐 **网页版 13 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses… 导航、搜索、筛选、排序、分页、创建、删除
 - 🧱 **内容流水线**：HTML 门户 → Space → App，新版界面下真机全流程打通（建 App 49s · 追加 30–45s/板块 · Quick 用选择题反问时 20s 内识别并停下等人）
@@ -204,7 +204,7 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | 脚本 | 作用 |
 |---|---|
-| `quick_ctl.py` | 桌面端 CDP 控制，**60 个命令**，端口 `:9333`。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
+| `quick_ctl.py` | 桌面端 CDP 控制，**62 个命令**，端口 `:9333`。`settings-show` / `feed-sources` 只读；`set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` 已是目标值不点，否则改完回读。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
 | `chrome_as.py` | 网页版 CDP 控制，**35 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
 | `web_urls.py` | 网页版 URL 约定的**唯一来源**（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`） |
 | `web_ensure.py` | 网页通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
@@ -227,14 +227,14 @@ make mutate                # 变异验证：每条登记的变异都必须让对
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **159 项**（151 无真机 + 8 真机）；通道未就绪的真机测试自动 skip。
+四层，共 **167 项**（158 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
 - **单元**（`test_unit.py`、`test_web_ensure.py`）：13 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
 - **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
 - **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
 - **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、35 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-**变异测试**：`tests/mutations.ini` 19 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+**变异测试**：`tests/mutations.ini` 24 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
 
 > 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
@@ -244,8 +244,8 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **151 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
-| 真机层 | `-m realmachine` | **8 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
+| 无真机层 | `-m "not realmachine"` | **158 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 
 - workflow 里写死 `QUICK_CDP_PORT=59333` / `QUICK_WEB_CDP_PORT=59445`（不存在的端口），防止 runner 上偶然有服务占用 9333/9445 把真机测试"唤醒"后失败。
@@ -259,7 +259,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 ## ⚠️ 踩坑录（血泪固化）
 
 <details>
-<summary><b>展开 11 条实战踩坑</b></summary>
+<summary><b>展开 13 条实战踩坑</b></summary>
 
 1. **调试端口只在启动时开**：运行中的 Chrome / Electron 无法热加调试端口，必须带 `--remote-debugging-port` 重启。桌面端由 `quick_ctl.py ensure` 处理；网页端用持久 profile + `--remote-debugging-port=9445` 起。
 2. **端口 LISTEN ≠ 是 DevTools**：本机某端口有服务在听，不等于它是 DevTools 端点。曾把「进程没带调试参数 + 端口被无关服务占用」误读成「企业策略封锁了 DevTools」，据此把整条网页通道锁在一个绕远的方案上近一个版本周期。**正确排查顺序：先确认目标进程的启动参数，再谈外部封锁**；判据用 `GET /json/version` 是否返回浏览器信息，不用 `lsof`。
@@ -272,6 +272,8 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 9. **运行中绝不把浏览器提到前台**：`page.bring_to_front()` 会把 Chrome 变成系统前台窗口，你接下来打的字 / 口述就落进 Quick 的输入框。真机上发生过两次，都被草稿保护拦下（输入框里有不是自己写的文字就拒绝清空）。只有 `read_view` 仍会提前台 —— 后台标签不渲染。
 10. **选择题不是回复**：新的编辑会话常以一道选择题开场（`fieldset` + `role=radiogroup`）。只把**发送后新出现且仍未作答**的题当成待处理 —— 否则一道旧题会挡住之后每一条消息。
 11. **发送前先读基线版本**：基线读不到（面板没展开，或没认出 `(已发布)` 后缀）时，之后每个板块都会被报「没落地」，尽管它们其实落地了。现在流水线先展开面板，读不到基线就拒绝发送。
+12. **`page.url` 在应用内跳转后会滞后**：客户端路由切换后它可能停在旧值（14 次里 3 次），于是「点了没到」其实是误报。改问页面自己：`page.evaluate("location.href")`。
+13. **可访问名会带徽标**：有未读时左栏按钮叫 `Feed 1 1 unread`，精确匹配 `Feed` 会等满 30s 超时。匹配「名字 + 可选徽标」，并把查找限定在左栏 `<nav>` 里 —— 信息流卡片上也有叫 `Chat` 的按钮。
 
 **早期 AppleScript 实现的历史约束 —— 迁到 CDP 后已消除**（保留备查）：
 

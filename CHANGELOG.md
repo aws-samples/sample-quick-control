@@ -5,6 +5,29 @@
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-16
+
+**桌面端的主题、发送键、默认浏览器、回复偏好、模型与思考强度,在新版 Quick 里重新能用了 —— 改完会回读确认。**
+
+### Added
+- **`settings-show`**(只读):JSON 打印颜色模式 / 发送键 / 默认浏览器 / 回复偏好字数 / 当前模型;任何一项读不到退 1 —— Quick 再改版时它先红。
+- **`feed-sources`**(只读):列出 feed 来源与开关状态。
+- 真机测试 `test_quick_ctl_settings_show`;变异 M20–M24(24/24 变红)。
+
+### Changed
+- **个性化命令按新入口重写**(旧 Customization 页已拆散):`set-theme`(Light / Dark / System,Settings ▸ Appearance)、`set-send-key`(Enter / Cmd+Enter / Ctrl+Enter)与 `set-browser`(Settings ▸ General)、`set-response-pref`(Settings ▸ Chat 的 Instructions,≤4000 字,失焦即存)、`toggle-feed-source <名> [on|off]`(Feed ▸ More feed actions ▸ Feed settings)。**已是目标值不点;改完回读**,回读不符退 1。
+- **`set-model` / `set-effort` 重写**:模型菜单项是 `menuitemcheckbox`,思考强度在 Thinking 子菜单(Off / Low / Medium / High,旧写法 `Med` 仍可用);右侧 Feed 面板开着时模型按钮被收起,命令先关面板。
+- **选项对齐规则**:忽略大小写的完全相等 → 唯一前缀;子串与有歧义的前缀都退 2 并列出可选项(不猜)。
+- `set-feed-interval` / `clear-all-data`:新版已无对应设置,明确退 4(Feed 菜单里的 Clear feed 是另一回事,不替代)。
+
+### Fixed
+- **`nav Feed` 在有未读时超时 30s**:左栏按钮的可访问名变成「Feed 1 1 unread」,精确匹配落空。现在认「名字 + 未读徽标」,并限定在左栏 `<nav>` 里找。
+- **Settings 子页偶发「点了没到」**:`page.url` 在应用内跳转后滞后(3/14 次);改问页面 `location.href`。上次停在同一子页时再进 Settings 地址不带 `tab`、点当前子页链接是空操作 —— 先绕到另一子页再点回来。
+- **feed 来源名取成了分组名**:单来源分组里「只含一个开关的最大祖先」会爬到分组标题;改取开关上方第一个有文字的祖先。
+
+### 真机验证(2026-12-16)
+读:`settings-show` / `feed-sources` / 幂等 set 共 24/24。写:浏览器、模型、思考强度、回复偏好各改一次并改回,最终状态与开始时逐项一致。`toggle-feed-source` 的翻转与 `set-theme` / `set-send-key` 的切换未在真机实改(与已验证项同一代码路径)。
+
 ## [2.3.0] - 2026-12-15
 
 **从「两条控制通道」到「一条可验证的内容流水线」。** 本版同步内部版本 2.1 → 2.3 的全部能力：新增 HTML 门户 → Space → App 的内容流水线、适配 2026-12 的 Quick 新界面（桌面端新左栏 + 网页版新写路径），并把「判据是活的」做成 CI 门禁（自带变异执行器）。

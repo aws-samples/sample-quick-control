@@ -29,7 +29,7 @@
 
 ━━━ 模型/参数 ━━━
   set-model <Fast|Balanced|Smart>   切换模型质量
-  set-effort <Low|Med|High>         切换思考强度（Smart 下）
+  set-effort <Off|Low|Medium|High>  切换思考强度(模型菜单 → Thinking 子菜单;Med 仍可用)
   set-mode <Quick|Agent|...>        切换左上模式下拉
 
 ━━━ 上下文/附件（+ 号菜单）━━━
@@ -40,10 +40,19 @@
 
 ━━━ 导航 ━━━
   nav <Chat|Feed|Library|Customize|Routines|Apps|Spaces|Mission control>   (旧名 New chat/Activity feed/My stuff/Agents & skills 自动映射)
-  settings <Settings|My context|Capabilities|My computer>   (2026-12:前两项在用户菜单,后两项 = 「Manage data sources and connections」;
-                                                            Customization 新版无入口 → 退 4,set-theme 等同)
+  settings <Settings|My context|Capabilities|My computer>   (2026-12:前两项在用户菜单,后两项 = 「Manage data sources and connections」)
   click "<可见文字>"         点任意含该文字的按钮
   click-role "<label>"       按 aria-label 精确点按钮
+
+━━━ 个性化(Settings 子页 + Feed 设置;已是目标值不点,改完回读) ━━━
+  settings-show              只读:JSON 打印 颜色模式 / 发送键 / 默认浏览器 / 回复偏好字数 / 模型
+  set-theme <Light|Dark|System>
+  set-send-key <Enter|Cmd+Enter|Ctrl+Enter>
+  set-browser <System default|Google Chrome|Microsoft Edge|Brave|Firefox>
+  set-response-pref "<文本>"  每条消息都带上的指令(≤4000 字;传 "" 清空)
+  feed-sources               只读:列出 feed 来源及开关状态
+  toggle-feed-source "<来源名>" [on|off]   给 on/off 时幂等;不给则翻转
+  (set-feed-interval / clear-all-data:新版已无此入口 → 退 4)
 
 ━━━ 各功能区动作 ━━━
   feed [--ask "<问题>"]      Activity feed：列出条目 / 就 feed 提问
@@ -62,7 +71,7 @@
 
 环境变量: QUICK_CDP_PORT（默认 9333）
 """
-import sys, os, time, json, subprocess
+import sys, os, re, time, json, subprocess
 
 PORT = os.environ.get("QUICK_CDP_PORT", "9333")
 CDP = f"http://127.0.0.1:{PORT}"
@@ -75,13 +84,24 @@ PH = "Ask a question"
 NAV_ALIAS = {"New chat": "Chat", "Activity feed": "Feed", "My stuff": "Library", "Agents & skills": "Customize"}
 NAV_LABELS = ("Chat", "Feed", "Library", "Customize", "Routines", "Apps", "Spaces", "Mission control")
 # 旧 Settings 子页 → 新入口。("menu", X) = 用户菜单里的 X;("button", X) = 主界面上的 X 按钮。
-# 旧「Customization」(主题/发送键/自动化浏览器/回复偏好/feed 源/清空数据)在新版里没找到入口 —— 不猜,显式报错。
+# 旧「Customization」页已拆散:主题/发送键/浏览器/回复偏好在 Settings 子页(SETTINGS_TABS),feed 源在 Feed 设置对话框;
+# feed 频率与 Clear all data 新版没有 —— 不猜,显式退 4。
 SETTING_ROUTES = {
     "My context": ("menu", "My context"),
     "Settings": ("menu", "Settings"), "Account": ("menu", "Settings"),
     "Capabilities": ("button", "Manage data sources and connections"),
     "My computer": ("button", "Manage data sources and connections"),
 }
+# Settings 页的子页(真机 2026-12-16:URL 为 settings?tab=<key>)。个性化项在新版拆到了这几页 + Feed 的设置对话框。
+SETTINGS_TABS = {"account": "Account", "appearance": "Appearance and language", "chat": "Chat",
+                 "general": "General", "advanced": "Advanced"}
+THEMES = ("Light", "Dark", "System")
+BROWSERS = ("System default", "Google Chrome", "Microsoft Edge", "Brave", "Firefox")
+SEND_KEYS = {"Enter": "Enter", "Cmd+Enter": "⌘ Enter", "Ctrl+Enter": "⌃ Enter"}   # 命令行写法 → 界面上的单选项名
+MODELS = ("Fast", "Balanced", "Smart")
+EFFORTS = ("Off", "Low", "Medium", "High")
+EFFORT_ALIAS = {"med": "Medium"}          # 旧命令行写法
+RESPONSE_PREF_MAX = 4000                  # 界面上的字数上限(「0 / 4000」)
 MISSION_FILTERS = ("All", "Needs input")   # 旧的 Schedules 移到了左栏 Routines
 CLICK_TRY_MS = 3000
 EXIT_MOVED = 4   # 改版后入口未定位(与「失败」1 区分:不是点不到,是不知道该点哪)
@@ -95,6 +115,33 @@ def nav_label(label: str) -> str:
 def setting_route(sub: str) -> tuple[str, str] | None:
     """旧 Settings 子页在新版的入口;None = 新版没有对应入口。"""
     return SETTING_ROUTES.get(sub)
+
+
+def pick_choice(value: str, choices) -> str | None:
+    """把命令行参数对到界面选项:忽略大小写的完全相等,否则**唯一**前缀;对不上或有歧义 ⇒ None。
+    不做子串匹配 —— 「System」会同时命中「System default」,选错设置比报错糟。"""
+    v = value.strip().lower()
+    if not v:
+        return None
+    for c in choices:
+        if c.lower() == v:
+            return c
+    hits = [c for c in choices if c.lower().startswith(v)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def need_choice(value: str, choices, what: str) -> str:
+    c = pick_choice(value, choices)
+    if c is None:
+        print(f"✗ {what}:{value!r} 不在可选项里 —— 可选:{' | '.join(choices)}", file=sys.stderr)
+        sys.exit(2)
+    return c
+
+
+def choice_name_re(label: str) -> "re.Pattern[str]":
+    """单选项 / 菜单项的可访问名:label 开头,后面可带说明文字(「Enter Press Enter to send…」)。
+    锚定开头:「Enter」不能命中「⌘ Enter」。"""
+    return re.compile(rf"^{re.escape(label)}(\s|$)")
 
 
 def _moved(what: str) -> None:
@@ -182,9 +229,18 @@ def _btn(pg, name: str, exact: bool = True):
     return pg.get_by_role("button", name=name, exact=exact).first
 
 
+def nav_name_re(label: str) -> "re.Pattern[str]":
+    """左栏按钮的可访问名:完全等于 label,或 label 后跟未读徽标(真机 2026-12-16:有未读时是「Feed 1 1 unread」,
+    精确匹配「Feed」等满 30s 超时)。锚定开头 + 空白分界,所以「Feed」不会命中「Feedback」。"""
+    return re.compile(rf"^{re.escape(label)}(\s+\d.*)?$")
+
+
 def _nav(pg, label: str) -> str:
     new = nav_label(label)
-    _click(_btn(pg, new), new); time.sleep(1.0)
+    # 先限定在左栏 <nav> 里找:页面正文里也有同名按钮(信息流卡片上的「Chat」、顶栏的「Feed」开关)
+    side = pg.locator("nav").get_by_role("button", name=nav_name_re(new))
+    loc = side.first if side.count() else pg.get_by_role("button", name=nav_name_re(new)).first   # Mission control 在顶栏
+    _click(loc, new); time.sleep(1.0)
     return new
 
 
@@ -372,18 +428,61 @@ def _open_menu_pick(pg, opener_text, item_text):
     pg.get_by_text(opener_text,exact=True).first.click(); time.sleep(0.5)
     pg.get_by_text(item_text,exact=False).first.click(); time.sleep(0.4)
 
+def _close_feed_panel(pg) -> None:
+    """聊天页右侧的 Feed 面板开着时输入框变窄,模型按钮被收进「⋮」菜单 —— 先关掉面板。"""
+    c = pg.get_by_role("button", name="Close feed", exact=True)
+    if c.count():
+        _click(c.first, "Close feed"); time.sleep(0.6)
+
+
+def _model_button(pg):
+    return pg.get_by_role("button", name=re.compile(rf"^({'|'.join(MODELS)})$")).first
+
+
+def _open_model_menu(pg):
+    _nav(pg, "Chat"); _close_feed_panel(pg)
+    btn = _model_button(pg)
+    if not btn.count():
+        print("✗ 没找到模型按钮(Fast / Balanced / Smart)", file=sys.stderr); sys.exit(1)
+    _click(btn, "模型菜单"); time.sleep(0.6)
+
+
 def set_model(name):
+    name = need_choice(name, MODELS, "模型")
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Smart").or_(pg.get_by_role("button",name="Fast")).or_(pg.get_by_role("button",name="Balanced")).first.click();time.sleep(0.5)
-        pg.get_by_text(name,exact=False).first.click(); print(f"✓ 模型 → {name}")
+        _open_model_menu(pg)
+        item = pg.get_by_role("menuitemcheckbox", name=choice_name_re(name)).first
+        if item.get_attribute("aria-checked") == "true":
+            pg.keyboard.press("Escape"); print(f"✓ 模型已是 {name}"); return
+        _click(item, name); time.sleep(0.8)
+        now = (_model_button(pg).inner_text() or "").strip()   # 回读:按钮上的字就是当前模型
+        if now != name:
+            print(f"✗ 点了 {name},但按钮显示 {now!r}", file=sys.stderr); sys.exit(1)
+        print(f"✓ 模型 → {name}")
     finally: b.close();pw.stop()
 
 def set_effort(level):
+    level = need_choice(EFFORT_ALIAS.get(level.strip().lower(), level), EFFORTS, "思考强度")
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Smart").first.click(); time.sleep(0.5)
-        pg.get_by_role("button",name=level,exact=True).first.click(); print(f"✓ 思考强度 → {level}")
+        def open_sub():
+            _open_model_menu(pg)
+            th = pg.get_by_role("menuitem", name=re.compile(r"^Thinking(\s|$)")).first
+            if not th.count():
+                pg.keyboard.press("Escape")
+                print("✗ 当前模型的菜单里没有 Thinking 档位", file=sys.stderr); sys.exit(1)
+            _click(th, "Thinking"); time.sleep(0.6)
+            return pg.get_by_role("menuitemcheckbox", name=choice_name_re(level)).first
+        item = open_sub()
+        if item.get_attribute("aria-checked") == "true":
+            pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); print(f"✓ 思考强度已是 {level}"); return
+        _click(item, level); time.sleep(0.6); pg.keyboard.press("Escape"); time.sleep(0.4)
+        ok = open_sub().get_attribute("aria-checked") == "true"   # 回读:重开子菜单看勾选
+        pg.keyboard.press("Escape"); pg.keyboard.press("Escape")
+        if not ok:
+            print(f"✗ 点了 {level},回读未勾选", file=sys.stderr); sys.exit(1)
+        print(f"✓ 思考强度 → {level}")
     finally: b.close();pw.stop()
 
 def set_mode(name):
@@ -635,59 +734,168 @@ def refresh_graph():
         print("(未找到刷新按钮，可能当前标签无此操作)")
     finally: b.close();pw.stop()
 
-# ───────── Customization：主题 / feed / 偏好 ─────────
-def set_theme(name):
-    pw,b,pg=_page()
-    try:
-        _click_setting(pg,"Customization")
-        pg.get_by_role("button",name=name,exact=False).first.click(); time.sleep(0.5); print(f"✓ 主题 → {name}")
-    finally: b.close();pw.stop()
+# ───────── 个性化(2026-12-16 真机重新定位:Settings 的 Appearance / Chat / General 子页 + Feed 设置对话框) ─────────
+def _href(pg) -> str:
+    """当前地址,问页面自己。不用 pg.url:SPA 内跳转后它会滞后甚至停在旧值
+    (真机 2026-12-16:子页已切过去,pg.url 仍是 file:///settings,3/14 次)。"""
+    return pg.evaluate("() => location.href")
 
-def set_feed_interval(val):
+
+def _open_settings_tab(pg, key: str) -> None:
+    _click_setting(pg, "Settings")
+    label = SETTINGS_TABS[key]
+    link = pg.locator(f'a[href$="tab={key}"]').first      # 子页是 <a href="/settings?tab=general">
+    for attempt in range(2):
+        if f"tab={key}" in _href(pg): return
+        if not link.count():
+            print(f"✗ Settings 页里没找到子页「{label}」", file=sys.stderr); sys.exit(1)
+        if attempt:
+            # 上次停在这个子页时,再进 Settings 地址是不带 tab 的 /settings,而点「当前子页」的链接是空操作
+            # (真机 2026-12-16:连续两次 set-response-pref,第二次必现)。先绕到另一个子页再点回来。
+            other = "advanced" if key == "account" else "account"
+            _click(pg.locator(f'a[href$="tab={other}"]').first, SETTINGS_TABS[other]); time.sleep(0.8)
+        _click(link, label)
+        for _ in range(10):
+            time.sleep(0.5)
+            if f"tab={key}" in _href(pg): return
+    print(f"✗ 点了「{label}」但地址是 {_href(pg)[-40:]}", file=sys.stderr); sys.exit(1)   # 回读:点了不等于到了
+
+
+def _set_radio(pg, label: str, what: str) -> None:
+    """选中一个单选项:已选中不点;点完回读 aria-checked。"""
+    r = pg.get_by_role("radio", name=choice_name_re(label)).first
+    if not r.count():
+        print(f"✗ {what}:没找到单选项「{label}」", file=sys.stderr); sys.exit(1)
+    if r.get_attribute("aria-checked") == "true":
+        print(f"✓ {what}已是 {label}"); return
+    _click(r, label); time.sleep(0.6)
+    if r.get_attribute("aria-checked") != "true":
+        print(f"✗ {what}:点了「{label}」,回读未选中", file=sys.stderr); sys.exit(1)
+    print(f"✓ {what} → {label}")
+
+
+def set_theme(name):
+    name = need_choice(name, THEMES, "颜色模式")
     pw,b,pg=_page()
-    try:
-        _click_setting(pg,"Customization")
-        pg.locator("select").filter(has_text="Every").first.select_option(label=val); time.sleep(0.4); print(f"✓ feed 频率 → {val}")
+    try: _open_settings_tab(pg, "appearance"); _set_radio(pg, name, "颜色模式")
     finally: b.close();pw.stop()
 
 def set_send_key(val):
+    key = need_choice(val, tuple(SEND_KEYS), "发送键")
     pw,b,pg=_page()
-    try:
-        _click_setting(pg,"Customization")
-        pg.locator("select").filter(has_text="Enter").first.select_option(label=val); time.sleep(0.4); print(f"✓ 发送键 → {val}")
+    try: _open_settings_tab(pg, "general"); _set_radio(pg, SEND_KEYS[key], "发送键")
     finally: b.close();pw.stop()
 
 def set_browser(name):
+    name = need_choice(name, BROWSERS, "默认浏览器")
     pw,b,pg=_page()
-    try:
-        _click_setting(pg,"Customization")
-        pg.get_by_role("radio",name=name,exact=False).first.click(); time.sleep(0.4); print(f"✓ 自动化浏览器 → {name}")
+    try: _open_settings_tab(pg, "general"); _set_radio(pg, name, "默认浏览器")
     finally: b.close();pw.stop()
 
 def set_response_pref(text):
+    if len(text) > RESPONSE_PREF_MAX:
+        print(f"✗ 回复偏好 {len(text)} 字 > 上限 {RESPONSE_PREF_MAX}", file=sys.stderr); sys.exit(2)
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"Customization")
-        ta=pg.get_by_placeholder("Response preferences",exact=False).first
-        ta.click(); ta.fill(text)
-        pg.get_by_role("button",name="Save preferences").first.click(); time.sleep(0.5); print("✓ 已保存回复偏好")
+        _open_settings_tab(pg, "chat")
+        ta = pg.get_by_role("textbox", name="Instructions", exact=True).first
+        ta.fill(text); ta.blur(); time.sleep(1.5)
+        save = pg.get_by_role("button", name=re.compile(r"^Save"))     # 有保存按钮就点;没有 = 失焦即存
+        if save.count() and save.first.is_enabled():
+            _click(save.first, "Save"); time.sleep(1.0)
+        _nav(pg, "Chat"); _open_settings_tab(pg, "chat")              # 回读:离开再回来,读到的才是存下来的
+        got = pg.get_by_role("textbox", name="Instructions", exact=True).first.input_value()
+        if got != text:
+            print(f"✗ 回复偏好没存住:回读 {len(got)} 字,应为 {len(text)} 字", file=sys.stderr); sys.exit(1)
+        print(f"✓ 已保存回复偏好({len(text)} 字)")
     finally: b.close();pw.stop()
 
-def toggle_feed_source(name):
+_JS_FEED_SOURCES = """(dlg) => {
+  // 开关自己没有可访问名(真机 2026-12-16);来源名 = 往上第一个有文字的祖先的第一行。
+  // 不能按「只含一个开关的最大祖先」找:单来源的分组会一路爬到分组标题(Mail / Calendar)
+  return [...dlg.querySelectorAll('[role=switch]')].map((sw, i) => {
+    let row = sw.parentElement;
+    while (row && row !== dlg && !(row.innerText || '').trim()) row = row.parentElement;
+    return {i, name: ((row && row.innerText) || '').trim().split(String.fromCharCode(10))[0].trim(),
+            on: sw.getAttribute('aria-checked') === 'true', disabled: sw.disabled || sw.getAttribute('aria-disabled') === 'true'};
+  });
+}"""
+
+def _feed_settings(pg):
+    _nav(pg, "Feed"); time.sleep(1.0)
+    _click(pg.get_by_role("button", name="More feed actions", exact=True).first, "More feed actions"); time.sleep(0.6)
+    _click(pg.get_by_role("menuitem", name="Feed settings", exact=True).first, "Feed settings")
+    dlg = pg.get_by_role("dialog").filter(has_text="Feed settings").first
+    for _ in range(30):                       # 来源列表是异步加载的(真机 ~2s)
+        time.sleep(0.5)
+        if dlg.count() and "Loading" not in dlg.inner_text() and dlg.get_by_role("switch").count():
+            return dlg
+    print("✗ Feed settings 对话框 15s 内没加载出来源列表", file=sys.stderr); sys.exit(1)
+
+def _close_feed_settings(pg, dlg) -> None:
+    _click(dlg.get_by_role("button", name="Close", exact=True).first, "Close"); time.sleep(0.5)
+    _close_feed_panel(pg)
+
+def feed_sources():
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"Customization")
-        pg.get_by_role("button",name=name,exact=False).first.click(); time.sleep(0.4); print(f"✓ 已切换 feed 源: {name}")
+        dlg = _feed_settings(pg)
+        for r in dlg.evaluate(_JS_FEED_SOURCES): print(f"{'on ' if r['on'] else 'off'} {r['name']}")
+        _close_feed_settings(pg, dlg)
     finally: b.close();pw.stop()
+
+def toggle_feed_source(name, state=None):
+    """state = on / off 时幂等(已是该状态不点);不给则翻转。"""
+    if state not in (None, "on", "off"):
+        print("✗ 用法: toggle-feed-source <来源名> [on|off]", file=sys.stderr); sys.exit(2)
+    pw,b,pg=_page()
+    try:
+        dlg = _feed_settings(pg)
+        rows = dlg.evaluate(_JS_FEED_SOURCES)
+        hit = pick_choice(name, [r["name"] for r in rows])
+        if hit is None:
+            _close_feed_settings(pg, dlg)
+            print(f"✗ feed 来源 {name!r} 对不上 —— 现有:{' | '.join(r['name'] for r in rows)}", file=sys.stderr); sys.exit(2)
+        row = next(r for r in rows if r["name"] == hit)
+        want = (not row["on"]) if state is None else (state == "on")
+        if row["on"] == want:
+            _close_feed_settings(pg, dlg); print(f"✓ feed 来源 {hit} 已是 {'on' if want else 'off'}"); return
+        if row["disabled"]:
+            _close_feed_settings(pg, dlg); print(f"✗ feed 来源 {hit} 的开关不可用(未连接?)", file=sys.stderr); sys.exit(1)
+        _click(dlg.get_by_role("switch").nth(row["i"]), hit); time.sleep(1.0)
+        now = next(r for r in dlg.evaluate(_JS_FEED_SOURCES) if r["name"] == hit)["on"]
+        _close_feed_settings(pg, dlg)
+        if now != want:
+            print(f"✗ feed 来源 {hit}:点了开关,回读仍是 {'on' if now else 'off'}(可能已达来源数上限)", file=sys.stderr); sys.exit(1)
+        print(f"✓ feed 来源 {hit} → {'on' if want else 'off'}")
+    finally: b.close();pw.stop()
+
+def settings_show():
+    """只读:打印当前个性化设置(改之前先看;也用来在 Quick 改版后验证入口还在)。"""
+    pw,b,pg=_page()
+    try:
+        def checked(choices):
+            for c in choices:
+                r = pg.get_by_role("radio", name=choice_name_re(c)).first
+                if r.count() and r.get_attribute("aria-checked") == "true": return c
+            return None
+        out = {}
+        _open_settings_tab(pg, "appearance"); out["theme"] = checked(THEMES)
+        _open_settings_tab(pg, "general"); out["browser"] = checked(BROWSERS)
+        ui = checked(tuple(SEND_KEYS.values())); out["send_key"] = next((k for k, v in SEND_KEYS.items() if v == ui), None)
+        _open_settings_tab(pg, "chat")
+        out["response_pref_chars"] = len(pg.get_by_role("textbox", name="Instructions", exact=True).first.input_value())
+        _nav(pg, "Chat"); _close_feed_panel(pg)
+        mb = _model_button(pg); out["model"] = (mb.inner_text() or "").strip() if mb.count() else None
+        print(json.dumps(out, ensure_ascii=False))
+        if None in out.values(): sys.exit(1)     # 读不到 = 入口又变了,不当成功
+    finally: b.close();pw.stop()
+
+def set_feed_interval(val):
+    _moved("feed 刷新频率(新版 Feed 设置里只剩来源开关,没有频率项)")
 
 def clear_all_data(yes=False):
-    if not yes: print("⚠ Clear all data 不可逆(清空所有会话/知识图谱/凭证)，需加 --yes",file=sys.stderr); sys.exit(1)
-    pw,b,pg=_page()
-    try:
-        _click_setting(pg,"Customization")
-        pg.get_by_role("button",name="Clear all data").first.click(); time.sleep(0.5)
-        print("✓ 已触发 Clear all data（如有确认弹窗需再确认）")
-    finally: b.close();pw.stop()
+    _moved("Clear all data(新版 Settings 五个子页里都没有;Feed 菜单的 Clear feed 是另一回事)")
 
 _JS_MISSION_OPEN = """()=>[...document.querySelectorAll('aside,[role=complementary],[role=dialog],section')]
   .some(e=>e.getBoundingClientRect().width>0 && (e.innerText||'').includes('Mission control') && (e.innerText||'').includes('Needs input'))"""
@@ -794,7 +1002,9 @@ def main():
     elif c=="set-send-key": set_send_key(a[0])
     elif c=="set-browser": set_browser(a[0])
     elif c=="set-response-pref": set_response_pref(a[0])
-    elif c=="toggle-feed-source": toggle_feed_source(a[0])
+    elif c=="toggle-feed-source": toggle_feed_source(a[0], a[1] if len(a) > 1 else None)
+    elif c=="feed-sources": feed_sources()
+    elif c=="settings-show": settings_show()
     elif c=="clear-all-data": clear_all_data(yes=opt("--yes"))
     elif c=="routines": routines(search=val("--search"))
     elif c=="run-routine": run_routine(a[0], yes=opt("--yes"))

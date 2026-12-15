@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-159%20(151%2B8%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-19%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.3.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-167%20(158%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-24%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-2.4.0-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
 
@@ -70,7 +70,7 @@ The full path from nothing to a drivable web channel — including the **human g
 
 ## ✨ What it can do
 
-- 🖥️ **60 desktop commands**: chat / history / attachments / Feed / Routines / Customize / Mission control / settings / per-message actions — re-verified area by area against the 2026-12 redesigned sidebar; old command names map automatically, and a command whose entry point is gone exits **4** instead of guessing
+- 🖥️ **62 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
 - 🗣️ **Natural-language triggers**: Research deep dives, one-sentence app generation, scheduled Flows, chat agents
 - 🌐 **13 web areas**: Feed / Routines / Spaces / Dashboards / Research / Agents / Flows / Analyses … navigate, search, filter, sort, paginate, create, delete
 - 🧱 **Content pipeline**: HTML portal → Space → App, verified end to end on the redesigned UI (create 49 s · append 30–45 s per section · a choice question from Quick is detected within 20 s and the run stops for a human)
@@ -208,7 +208,7 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | Script | What it does |
 |---|---|
-| `quick_ctl.py` | Desktop CDP control, **60 commands**, port `:9333`. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
+| `quick_ctl.py` | Desktop CDP control, **62 commands**, port `:9333`. `settings-show` / `feed-sources` are read-only; `set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` skip the click when the value is already right and read it back otherwise. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
 | `chrome_as.py` | Web CDP control, **35 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
 | `web_urls.py` | **Single source** of the web URL convention (`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`) |
 | `web_ensure.py` | Bring-up and self-healing for the web channel: `ensure` / `status` / `login` / `doctor` / `restart` |
@@ -231,14 +231,14 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **159 tests** in total (151 offline + 8 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+Four layers, **167 tests** in total (158 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
 - **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
 - **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
 - **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
 - **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 35 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-**Mutation testing**: `tests/mutations.ini` registers 19 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+**Mutation testing**: `tests/mutations.ini` registers 24 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
 
 > Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
@@ -248,8 +248,8 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **151 passed / 0 skipped** — any skip here means a guardrail was silenced |
-| Real-machine layer | `-m realmachine` | **8 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
+| No-real-machine layer | `-m "not realmachine"` | **158 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 
 - The workflow hardcodes `QUICK_CDP_PORT=59333` / `QUICK_WEB_CDP_PORT=59445` (ports nothing listens on), so a stray service occupying 9333/9445 on the runner can't "wake up" the real-machine tests and fail them.
@@ -263,7 +263,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 ## ⚠️ Gotchas (learned the hard way)
 
 <details>
-<summary><b>Expand 11 field notes</b></summary>
+<summary><b>Expand 13 field notes</b></summary>
 
 1. **Debug ports only open at launch**: a running Chrome / Electron cannot have a debug port attached hot — it must be restarted with `--remote-debugging-port`. `quick_ctl.py ensure` handles that for the desktop; the web side launches with a persistent profile plus `--remote-debugging-port=9445`.
 2. **A LISTENing port is not a DevTools endpoint**: some local service listening on a port does not make it DevTools. We once read "the process wasn't launched with debug flags + an unrelated service holds the port" as "corporate policy blocks DevTools", and on the strength of that misreading locked the entire web channel into a convoluted workaround for nearly a release cycle. **Correct order of investigation: confirm the target process's launch flags first, and only then talk about external blocking.** Use `GET /json/version` returning browser info as the test — not `lsof`.
@@ -276,6 +276,8 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 9. **Never raise the browser to the foreground mid-run**: `page.bring_to_front()` makes Chrome the OS foreground window, so whatever you type or dictate next lands in Quick's composer. It happened twice on a real machine; a draft guard caught both (the pipeline refuses to clear a composer holding text it didn't write). Only `read_view` still brings the page forward, because a background tab doesn't render.
 10. **A choice question is not a reply**: a new editing session often opens with a multiple-choice question (`fieldset` + `role=radiogroup`). Treat only questions that appeared *after* your send and are still unanswered as pending — otherwise one old question blocks every later message.
 11. **Read the base version before sending**: if the base can't be read (panel closed, or the `(已发布)` suffix wasn't recognized), every later section is reported as "not landed" even though it landed. The pipeline now opens the panel first and refuses to send without a base.
+12. **`page.url` lags behind in-app navigation**: after a client-side route change it can stay on the old value (3 of 14 runs), so "clicked but didn't arrive" was a false alarm. Ask the page instead: `page.evaluate("location.href")`.
+13. **Accessible names carry badges**: with unread items the sidebar button is named `Feed 1 1 unread`, so an exact match on `Feed` waits out the full 30 s timeout. Match the label plus an optional badge, and scope the lookup to the sidebar `<nav>` — feed cards have their own `Chat` buttons.
 
 **Historical constraints from the early AppleScript implementation — gone since the move to CDP** (kept for the record):
 

@@ -2,7 +2,7 @@
  "kind": "architecture",
  "direction": "LR",
  "theme": "aws",
- "title": "sample-quick-control v2.3 · 双目标 · 单协议",
+ "title": "sample-quick-control v2.4 · 双目标 · 单协议",
  "subtitle": "调用方 → 脚本层 → 本机两个 CDP 目标 → Amazon Quick；所有连接只走 127.0.0.1",
  "footer": "判据唯一实现在 app_editor.py：版本号只认单个按钮 · 确认按钮精确匹配 · 反问即停 · 账户名来自 QUICK_WEB_ACCOUNT",
  "groups": [

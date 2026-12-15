@@ -2,7 +2,7 @@
  "kind": "architecture",
  "direction": "LR",
  "theme": "aws",
- "title": "sample-quick-control v2.3 · two targets, one protocol",
+ "title": "sample-quick-control v2.4 · two targets, one protocol",
  "subtitle": "Callers → script layer → two local CDP targets → Amazon Quick; every connection stays on 127.0.0.1",
  "footer": "Judges live once in app_editor.py: version = one button's exact text · exact confirm labels · stop on a question · account from QUICK_WEB_ACCOUNT",
  "groups": [

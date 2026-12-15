@@ -100,7 +100,8 @@ def test_nav_label_maps_old_names_onto_new_sidebar():
 
 
 def test_setting_route_refuses_to_guess_missing_entries():
-    # Customization 在新版没找到入口 ⇒ 必须是 None(调用方退 EXIT_MOVED),而不是猜一个去点
+    # 旧 Customization 页已拆散(个性化命令各自去 Settings 子页)⇒ 作为 settings 的子页名必须是 None
+    # (调用方退 EXIT_MOVED),而不是猜一个去点
     assert quick_ctl.setting_route("Customization") is None
     assert quick_ctl.setting_route("My context") == ("menu", "My context")
     assert quick_ctl.setting_route("Capabilities") == ("button", "Manage data sources and connections")
@@ -142,3 +143,64 @@ def test_need_app_rejects_missing_or_malformed_id(capsys):
         with pytest.raises(SystemExit) as e:
             chrome_as.need_app(bad)
         assert e.value.code == 2, bad
+
+
+# ---------- quick_ctl:个性化 / 模型命令的参数对齐(2026-12-16 真机重新定位入口) ----------
+
+def test_nav_name_re_accepts_unread_badge_but_not_other_buttons():
+    # 有未读时左栏按钮叫「Feed 1 1 unread」—— 精确匹配「Feed」会等满 30s 超时(真机)。search:与 Playwright 同语义
+    r = quick_ctl.nav_name_re("Feed")
+    assert r.search("Feed") and r.search("Feed 1 1 unread") and r.search("Feed 12 unread")
+    for other in ("Feedback", "Feed settings", "Close feed", "My Feed"):
+        assert not r.search(other), other
+
+
+def test_pick_choice_exact_then_unique_prefix():
+    pc = quick_ctl.pick_choice
+    assert pc("dark", quick_ctl.THEMES) == "Dark"
+    assert pc("Sys", quick_ctl.THEMES) == "System"
+    assert pc("google", quick_ctl.BROWSERS) == "Google Chrome"
+    assert pc("outlook", ["Outlook", "Outlook Calendar"]) == "Outlook"      # 完全相等优先于前缀
+    assert pc("outlook cal", ["Outlook", "Outlook Calendar"]) == "Outlook Calendar"
+
+
+def test_pick_choice_refuses_ambiguous_substring_and_empty():
+    pc = quick_ctl.pick_choice
+    assert pc("out", ["Outlook", "Outlook Calendar"]) is None               # 前缀有歧义
+    assert pc("chrome", quick_ctl.BROWSERS) is None                         # 子串不算:不猜
+    assert pc("default", quick_ctl.BROWSERS) is None
+    assert pc("", quick_ctl.THEMES) is None and pc("  ", quick_ctl.THEMES) is None
+    assert pc("purple", quick_ctl.THEMES) is None
+
+
+def test_choice_name_re_anchors_at_start():
+    # 发送键的单选项名带说明:「Enter Press Enter to send…」;「Enter」不能命中「⌘ Enter …」。
+    # 用 search:Playwright 按「名字里搜得到」判定,用 match 测会自带开头锚定、测不出锚点丢失(变异 M23 曾因此不红)
+    r = quick_ctl.choice_name_re("Enter")
+    assert r.search("Enter Press Enter to send, Shift+Enter for new line") and r.search("Enter")
+    assert not r.search("⌘ Enter Press ⌘+Enter to send") and not r.search("Enterprise")
+    assert quick_ctl.choice_name_re("System").search("System")
+
+
+def test_send_keys_and_effort_alias_map_onto_ui_labels():
+    assert set(quick_ctl.SEND_KEYS.values()) == {"Enter", "⌘ Enter", "⌃ Enter"}
+    assert quick_ctl.EFFORT_ALIAS["med"] in quick_ctl.EFFORTS             # 旧写法 Med 仍可用
+    assert set(quick_ctl.SETTINGS_TABS) == {"account", "appearance", "chat", "general", "advanced"}
+
+
+def test_need_choice_exits_2_and_lists_choices(capsys):
+    import pytest
+    with pytest.raises(SystemExit) as e:
+        quick_ctl.need_choice("purple", quick_ctl.THEMES, "颜色模式")
+    assert e.value.code == 2
+    assert "Light | Dark | System" in capsys.readouterr().err
+    assert quick_ctl.need_choice("light", quick_ctl.THEMES, "颜色模式") == "Light"
+
+
+def test_removed_settings_exit_moved_not_guess():
+    # 新版没有 feed 频率 / Clear all data:必须退 4,不能去点别的东西(Clear feed 是另一回事)
+    import pytest
+    for fn, args in ((quick_ctl.set_feed_interval, ("Every hour",)), (quick_ctl.clear_all_data, ())):
+        with pytest.raises(SystemExit) as e:
+            fn(*args)
+        assert e.value.code == quick_ctl.EXIT_MOVED
