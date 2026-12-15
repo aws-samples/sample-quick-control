@@ -1,0 +1,171 @@
+{
+ "kind": "architecture",
+ "direction": "LR",
+ "theme": "aws",
+ "title": "sample-quick-control v2.3 · two targets, one protocol",
+ "subtitle": "Callers → script layer → two local CDP targets → Amazon Quick; every connection stays on 127.0.0.1",
+ "footer": "Judges live once in app_editor.py: version = one button's exact text · exact confirm labels · stop on a question · account from QUICK_WEB_ACCOUNT",
+ "groups": [
+  {
+   "id": "caller",
+   "label": "Callers",
+   "kind": "aws-generic"
+  },
+  {
+   "id": "skill",
+   "label": "Script layer",
+   "kind": "aws-server"
+  },
+  {
+   "id": "local",
+   "label": "This Mac",
+   "kind": "aws-generic"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick",
+   "kind": "aws-cloud"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "cc",
+   "label": "Claude Code",
+   "sub": "calls any script",
+   "icon": "glyph:agent",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "you",
+   "label": "Your scripts",
+   "sub": "subprocess · exit codes",
+   "icon": "glyph:terminal",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "repo",
+   "label": "Content repo",
+   "sub": "local HTML portal",
+   "icon": "glyph:doc",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "chas",
+   "label": "chrome_as.py",
+   "sub": "13 web areas · --app writes",
+   "icon": "glyph:browser",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "qctl",
+   "label": "quick_ctl.py",
+   "sub": "full desktop driver",
+   "icon": "glyph:terminal",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "pipe",
+   "label": "Content pipeline",
+   "sub": "app_fill · app_feed_* · doctor",
+   "icon": "glyph:batch",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "lib",
+   "label": "app_editor.py",
+   "sub": "single home of judges",
+   "icon": "glyph:audit",
+   "group": "skill",
+   "layer": 2,
+   "pulse": true
+  },
+  {
+   "id": "chrome",
+   "label": "CDP Chrome",
+   "sub": ":9445 · persistent profile",
+   "icon": "glyph:browser",
+   "group": "local",
+   "layer": 3
+  },
+  {
+   "id": "desk",
+   "label": "Quick Desktop",
+   "sub": "Electron · CDP :9333",
+   "icon": "glyph:service",
+   "group": "local",
+   "layer": 3
+  },
+  {
+   "id": "web",
+   "label": "Quick on the web",
+   "sub": "Spaces · Apps · Feed · Routines",
+   "icon": "glyph:cdn",
+   "group": "quick",
+   "layer": 4
+  },
+  {
+   "id": "sso",
+   "label": "Sign-in",
+   "sub": "by hand, once",
+   "icon": "glyph:user",
+   "group": "quick",
+   "layer": 4
+  }
+ ],
+ "edges": [
+  {
+   "from": "cc",
+   "to": "chas",
+   "flow": "request"
+  },
+  {
+   "from": "you",
+   "to": "qctl",
+   "flow": "request"
+  },
+  {
+   "from": "repo",
+   "to": "pipe",
+   "flow": "request"
+  },
+  {
+   "from": "pipe",
+   "to": "lib",
+   "flow": "control"
+  },
+  {
+   "from": "qctl",
+   "to": "desk",
+   "flow": "request",
+   "label": "CDP"
+  },
+  {
+   "from": "chas",
+   "to": "chrome",
+   "flow": "request",
+   "label": "CDP"
+  },
+  {
+   "from": "lib",
+   "to": "chrome",
+   "flow": "write"
+  },
+  {
+   "from": "chrome",
+   "to": "web",
+   "flow": "request"
+  },
+  {
+   "from": "chrome",
+   "to": "sso",
+   "flow": "aux",
+   "static": true
+  }
+ ]
+}

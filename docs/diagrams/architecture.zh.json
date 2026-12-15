@@ -1,0 +1,171 @@
+{
+ "kind": "architecture",
+ "direction": "LR",
+ "theme": "aws",
+ "title": "sample-quick-control v2.3 · 双目标 · 单协议",
+ "subtitle": "调用方 → 脚本层 → 本机两个 CDP 目标 → Amazon Quick；所有连接只走 127.0.0.1",
+ "footer": "判据唯一实现在 app_editor.py：版本号只认单个按钮 · 确认按钮精确匹配 · 反问即停 · 账户名来自 QUICK_WEB_ACCOUNT",
+ "groups": [
+  {
+   "id": "caller",
+   "label": "调用方",
+   "kind": "aws-generic"
+  },
+  {
+   "id": "skill",
+   "label": "脚本层",
+   "kind": "aws-server"
+  },
+  {
+   "id": "local",
+   "label": "本机",
+   "kind": "aws-generic"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick",
+   "kind": "aws-cloud"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "cc",
+   "label": "Claude Code",
+   "sub": "可直接调任一脚本",
+   "icon": "glyph:agent",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "you",
+   "label": "你的脚本",
+   "sub": "subprocess · 退出码即接口",
+   "icon": "glyph:terminal",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "repo",
+   "label": "内容仓",
+   "sub": "本地 HTML 门户",
+   "icon": "glyph:doc",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "chas",
+   "label": "chrome_as.py",
+   "sub": "网页 13 区 · App 写命令 --app",
+   "icon": "glyph:browser",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "qctl",
+   "label": "quick_ctl.py",
+   "sub": "桌面端全量驱动",
+   "icon": "glyph:terminal",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "pipe",
+   "label": "内容流水线",
+   "sub": "app_fill · app_feed_* · doctor",
+   "icon": "glyph:batch",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "lib",
+   "label": "app_editor.py",
+   "sub": "判据唯一实现",
+   "icon": "glyph:audit",
+   "group": "skill",
+   "layer": 2,
+   "pulse": true
+  },
+  {
+   "id": "chrome",
+   "label": "CDP Chrome",
+   "sub": ":9445 · 持久 profile",
+   "icon": "glyph:browser",
+   "group": "local",
+   "layer": 3
+  },
+  {
+   "id": "desk",
+   "label": "Quick Desktop",
+   "sub": "Electron · CDP :9333",
+   "icon": "glyph:service",
+   "group": "local",
+   "layer": 3
+  },
+  {
+   "id": "web",
+   "label": "Quick 网页版",
+   "sub": "Spaces · Apps · 信息流 · 例程",
+   "icon": "glyph:cdn",
+   "group": "quick",
+   "layer": 4
+  },
+  {
+   "id": "sso",
+   "label": "登录",
+   "sub": "首次人工登录一次",
+   "icon": "glyph:user",
+   "group": "quick",
+   "layer": 4
+  }
+ ],
+ "edges": [
+  {
+   "from": "cc",
+   "to": "chas",
+   "flow": "request"
+  },
+  {
+   "from": "you",
+   "to": "qctl",
+   "flow": "request"
+  },
+  {
+   "from": "repo",
+   "to": "pipe",
+   "flow": "request"
+  },
+  {
+   "from": "pipe",
+   "to": "lib",
+   "flow": "control"
+  },
+  {
+   "from": "qctl",
+   "to": "desk",
+   "flow": "request",
+   "label": "CDP"
+  },
+  {
+   "from": "chas",
+   "to": "chrome",
+   "flow": "request",
+   "label": "CDP"
+  },
+  {
+   "from": "lib",
+   "to": "chrome",
+   "flow": "write"
+  },
+  {
+   "from": "chrome",
+   "to": "web",
+   "flow": "request"
+  },
+  {
+   "from": "chrome",
+   "to": "sso",
+   "flow": "aux",
+   "static": true
+  }
+ ]
+}

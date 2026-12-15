@@ -5,14 +5,55 @@
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-15
+
+**从「两条控制通道」到「一条可验证的内容流水线」。** 本版同步内部版本 2.1 → 2.3 的全部能力：新增 HTML 门户 → Space → App 的内容流水线、适配 2026-12 的 Quick 新界面（桌面端新左栏 + 网页版新写路径），并把「判据是活的」做成 CI 门禁（自带变异执行器）。
+
+### Breaking
+- **App 写命令必须显式 `--app <uuid>`**（`approve-prompts` / `app-edit` / `publish-app` / `share-app`）。旧行为「作用于第一个 App 标签」在多标签共存时会改错 App（真机上曾对错页轮询 18 分钟）。id 用 `fullmatch` 校验 UUID，缺失或非法退 **2**。
+- **入口已不存在的桌面命令退 4**（`EXIT_MOVED`），不再猜着点。个性化类命令（`set-theme` 等）在新版界面下暂未定位入口，会退 4。
+
+### Added
+- **内容流水线**：`app_editor.py`（判据唯一实现的共享原语库）、`app_fill.py`（`seed` / `topup` / `replace`）、`app_feed_parts.py`（按 `<h3>` 切分 / 校验 `_ORDER.json` / 图文分条）、`app_feed_svgs.py`、`space_upload.py`（逐个 + 300s 轮询校验）、`space_delete_files.py`、`verify_app_visual.py`（底板色像素判据）。
+- **`pipeline_doctor.py` + `make doctor APP=<id>`**：单会话只读体检 —— CDP、登录、13 区路由（渲染耗时 + 标题）、已发布页结构、编辑器版本号与输入框、未发送草稿；JSON + 退出码。没有编辑标签时记为跳过，不替你开编辑会话。
+- **新版网页写路径**（2026-12-15 真机打通）：`create-app` 在「创建 Quick 应用程序」会话里发需求并轮询新 app id（49s）；`publish-app` 走会话面板「<App> 的操作」菜单；版本号只在右侧会话面板，可带 `(已发布)` 后缀。
+- **选择题反问检测**：Quick 用 `fieldset` + `role=radiogroup` 发选择题时，只认**发送后新出现且未作答**的题，连续 2 次探到即停下、退 **3**，由人作答。
+- **网页版新区**：信息流（`feed`）与例程（`routines`），共 13 区；`AREAS` 成为唯一来源。
+- **桌面端新命令**：`routines [--search]`、`run-routine <名> --yes`；`mission` 幂等（面板已开不再点）、`--filter All|Needs input`。
+- **`web_urls.py`**：网页版 URL 约定的唯一来源（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`），`web_ensure.py` / `chrome_as.py` / Space 脚本都从这里取，不再各抄一份。
+- **变异测试**：`tests/mutations.ini` 登记 19 条变异（每条还原一次真机缺陷）；新增自带的 `tools/mutate.py` 执行器与 `make mutate`；GitHub CI 新增 `mutate` 作业（2 片）。执行器拒绝 `expect` 收集不到 / 基线已红的情况，超时不算变红，逐字节还原源码 —— 这四条各有测试（`tests/test_mutate_runner.py`），且做过对执行器自身的变异验证。
+- **`tools/numbers.py`**：中英两份 README 里的测试数 / 变异数一律现算，`make numbers` 在不一致时退 1。
+- **`Makefile`**：`check` / `lint` / `test` / `numbers` / `mutate` / `doctor` / `prepush`。
+- **`tests/test_public_hygiene.py`**：本地 `make check` 用 CI 的同一份词表扫工作树，并拒绝词表文件之外的「遮字写法」。
+- **架构图 / 流程图改为 AWS 风格**（arcflow `theme: aws`，中英 × 浅深共 12 张，README 用 `<picture>` 随系统深浅切换）：架构图、网页通道就绪流程、内容流水线流程（含「反问即停」分支）。规格在 `docs/diagrams/*.json`，可重渲。
+- **新 Logo**（`icon.svg`）：AWS 配色，两个目标窗口汇入同一个控制节点。
+
 ### Changed
+- **桌面端适配 2026-12 改版**：新左栏 Chat / Feed / Library / Create / Customize / Routines / Apps / Spaces / Mission control；旧导航名自动映射（`NAV_ALIAS`）；Settings / My context 移到用户菜单；Capabilities = 「Manage data sources and connections」。
+- **桌面端点击统一走 `_click()`**：先真实点击 3s，不行退 DOM click 并在 stderr 留痕；检测到对话框遮罩卡在 `data-ending-style`（后台窗口过渡动画不结束、吞掉整页指针）时直接 DOM click。
+- **不再把浏览器提到前台**：`find_editor` 与 `app_fill` 去掉 `bring_to_front()`（会把用户接下来的打字 / 口述送进 Quick 输入框；真机发生两次，均被草稿保护拦下）。只有 `read_view` 保留，因为后台标签不渲染。
+- `SKILL.md` 重写为现行规程（入口 ≤22,000 字节，有测试钉住）。
+- README 中英两版同步更新：新增「内容流水线」一节、脚本表、四层测试、变异测试、11 条踩坑。
+
+### Fixed
+- **基线版本读不到时仍发送**：面板未展开或没认出 `(已发布)` 后缀时基线为 None，之后每个板块都被报「没落地」（实际已落地，白等 17.5 分钟）。现在先展开面板读基线，读不到就拒绝发送。
+- **会话面板开关把已开的面板关掉**：先找「在会话标签页中打开」卡片（取最内层元素），找不到才用工具栏开关。
+- **已发布页阈值按大 App 定**：小 App（1,141 字）永远读不出 → 正文 >300 字且至少一个板块，并连续两次探测一致。
+- **编辑会话标签认领**：新版编辑会话 URL 不再带 app id，改为在 `/start/chat?conversationId=…` 标签的内容里认 app id；空 id 不再匹配一切。
+- **重复点「编辑」**：点击后等 URL 跳到会话页。
+
+### Removed
+- `crawl_web_deep.py`、`probe_web_areas.py`（早期 AppleScript 实现，从未迁到 CDP；13 区巡检由 `pipeline_doctor.py` 取代）。
+
+### 早于 2.3.0、未单独发版的改动
+#### Changed
 - **README 改为英文为主入口，中文页保留可点击跳转**：原中文 README 整体移到 `README.zh-CN.md`（`git mv`，保留 blame），新的 `README.md` 是完整英文版（不是摘要，章节 1:1 对应）。两页顶部互相链接。本项目是公开 AWS sample，默认读者是国际读者。
 - **架构图与流程图出英文版**：新增 `docs/architecture.en.svg`、`docs/control-flow.en.svg`，英文 README 引用它们；中文页继续用原中文图。英文标签比中文标签像素更宽，所有背景 pill 的 `width` 与图例横向坐标据实测渲染重排，无溢出、无遮挡。
 
-### Added
+#### Added
 - README 显式声明**脚本 stdout 的人读消息目前是中文**（命令名 / flag / 退出码 / JSON 契约是英文且稳定）。上层剧本应分支于退出码与 JSON 字段，不要匹配消息文本。
 
-### Fixed
+#### Fixed
 - `docs/architecture.svg` 里 `quick_ctl.py · 27+ 能力` 是 v1.x 遗留计数，实际 dispatch 表为 **59** 个命令（README 正文一直写的 59 才是对的）。中英两版图均已改为 59。
 
 ## [2.0.0] - 2026-07-27

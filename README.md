@@ -11,11 +11,13 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-84-brightgreen.svg)](./tests)
+[![tests](https://img.shields.io/badge/tests-159%20(151%2B8%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-19%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-2.3.0-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
 
-If you can click it in the Amazon Quick UI, you can automate it: send messages, read replies, generate dashboards, build apps, build flows, run deep research, manage spaces and dashboards.
+If you can click it in the Amazon Quick UI, you can automate it: send messages, read replies, generate dashboards, build apps, build flows, run deep research, manage spaces — and move a whole local HTML portal into a Space and a published App, section by section, with every step judged by state Quick itself maintains.
 
 </div>
 
@@ -35,7 +37,10 @@ If you can click it in the Amazon Quick UI, you can automate it: send messages, 
 
 ## 🏗️ Architecture: two targets, one protocol (CDP)
 
-![Architecture diagram](./docs/architecture.en.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture.en.dark.svg">
+  <img src="./docs/architecture.en.svg" alt="Architecture diagram">
+</picture>
 
 An orchestrator (Claude Code, your own Python script, a CI job) remote-controls two **target processes**. The protocol is Chrome DevTools Protocol in both cases; only the process and the port differ:
 
@@ -54,7 +59,10 @@ An orchestrator (Claude Code, your own Python script, a CI job) remote-controls 
 
 The full path from nothing to a drivable web channel — including the **human gate** (the first login) — is in the control-flow diagram:
 
-![Control flow diagram](./docs/control-flow.en.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/control-flow.en.dark.svg">
+  <img src="./docs/control-flow.en.svg" alt="Web-channel bring-up flow">
+</picture>
 
 **Why the web channel uses its own persistent profile**: CDP requires `--remote-debugging-port`, and your everyday browser normally doesn't run with that port open — nor should you restart it just for automation. A dedicated `--user-data-dir` keeps the debug instance and your main browser out of each other's way, while persisting the login cookie in that directory — so **you log in by hand exactly once**, and every later `ensure` is idempotent.
 
@@ -62,10 +70,12 @@ The full path from nothing to a drivable web channel — including the **human g
 
 ## ✨ What it can do
 
-- 🖥️ **59 desktop commands**: chat / history / model and thinking effort / attachments / navigation / settings / Activity feed / Agents / Mission Control / connectors / per-message actions
+- 🖥️ **60 desktop commands**: chat / history / attachments / Feed / Routines / Customize / Mission control / settings / per-message actions — re-verified area by area against the 2026-12 redesigned sidebar; old command names map automatically, and a command whose entry point is gone exits **4** instead of guessing
 - 🗣️ **Natural-language triggers**: Research deep dives, one-sentence app generation, scheduled Flows, chat agents
-- 🌐 **35 web commands**: navigate the 11 areas, search, filter, sort, paginate, create and delete spaces, create / edit / publish / share apps, native CDP screenshots
-- 📟 **Callable from higher-level scripts**: every script is a self-contained CLI, so `subprocess` is all you need to compose them into any playbook
+- 🌐 **13 web areas**: Feed / Routines / Spaces / Dashboards / Research / Agents / Flows / Analyses … navigate, search, filter, sort, paginate, create, delete
+- 🧱 **Content pipeline**: HTML portal → Space → App, verified end to end on the redesigned UI (create 49 s · append 30–45 s per section · a choice question from Quick is detected within 20 s and the run stops for a human)
+- 🩺 **Read-only doctor**: `make doctor APP=<app_id>` checks CDP, sign-in, all 13 routes, the published page and the editor in one session — run it first whenever Quick changes
+- 📟 **Callable from higher-level scripts**: every script is a self-contained CLI; exit codes are the interface (0 ok · 1 failed · 2 bad args · 3 Quick asked a question · 4 entry point moved)
 
 ---
 
@@ -139,6 +149,38 @@ uv run --with playwright python chrome_as.py screenshot /tmp/web.png
 
 ---
 
+## 🧱 Content pipeline: HTML portal → Space → App
+
+Moves a large local HTML portal into Quick: the **Space** holds the source material, the **App** is the reading layer. The authoritative step-by-step procedure is the "内容流水线" section of `SKILL.md`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/pipeline-flow.en.dark.svg">
+  <img src="./docs/pipeline-flow.en.svg" alt="Content pipeline flow">
+</picture>
+
+```bash
+cd scripts
+C="uv run --with playwright python chrome_as.py"
+$C create-app "Build an app from the files in <Space>"     # prints app_id=<uuid>; exit 3 if Quick asks a question
+uv run --with playwright python app_fill.py <app_id> <sections_dir> seed    # one section per message
+$C publish-app --app <app_id>                                # actions menu → Publish → confirm
+uv run --with playwright python app_fill.py <app_id> <sections_dir> topup   # resend only empty sections
+cd .. && make doctor APP=<app_id>                            # read-only health check
+```
+
+**Four hard rules (each one cost a real-machine failure):**
+
+1. **One section per message, ≤24K characters.** Batching gets summarized into empty shells (27 % fidelity); a single 32K message never lands even after 900 s.
+2. **Completion = the version number in the session panel went up** — read from one button's exact text (`版本 N`, optionally `(已发布)`), never from the page body, which also contains the content you just sent (e.g. a date like `2026-08-18`). No base version ⇒ refuse to send.
+3. **Timeout ≠ failure, and version +1 ≠ correct.** Publish first, then read the published `/view/` page to decide what to resend.
+4. **If Quick asks a choice question, stop.** Only a *new, unanswered* question counts (old ones stay in the transcript); the pipeline exits 3 and a human answers — it never picks for you.
+
+Measured fidelity: batch **27 %** → one section per message **79.1 %** → plus the version judge, placement rules and splitting **97.5 % in one pass**; three real portals since then landed at 97.3 % / 99.3 % / 99.9 %.
+
+> ⚠️ Every write here (create / append / publish / share) changes a real asset. Try it on a throwaway App first, and never point a write command at an App you don't own. App write commands require an explicit `--app <uuid>` — there is no "first tab" fallback.
+
+---
+
 ## 📦 Optional: install as a Claude Code Skill
 
 This project has a **dual identity**: it is a standalone set of CLI tools, and it is also a Claude Code Skill (declared through the frontmatter in `SKILL.md`). Installing it means **symlinking the repository into `~/.claude/skills/`**:
@@ -166,31 +208,39 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | Script | What it does |
 |---|---|
-| `quick_ctl.py` | Desktop CDP control, **59 commands** (chat / history / model / attachments / navigation / settings / message actions / wait strategies), port `:9333` |
-| `chrome_as.py` | Web CDP control, **35 commands** (navigate / perceive / click / fill / read lists / screenshot / create and delete spaces / create and publish apps), port `:9445` |
+| `quick_ctl.py` | Desktop CDP control, **60 commands**, port `:9333`. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
+| `chrome_as.py` | Web CDP control, **35 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
+| `web_urls.py` | **Single source** of the web URL convention (`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`) |
 | `web_ensure.py` | Bring-up and self-healing for the web channel: `ensure` / `status` / `login` / `doctor` / `restart` |
-| `map_screen.py`, `crawl_all.py` | UI element harvesting (one screen / a walk across the desktop screens), dumped to `/tmp/quickmap/*.json` |
-| `crawl_web_deep.py`, `probe_web_areas.py` | Harvesting and probing of the 11 web areas — ⚠️ still an early implementation, **not yet migrated to CDP**, pending rework |
-| `probe_settings.py` | Probes the desktop settings screens |
-| `verify_all.py` | Exercises every desktop capability in a single session and prints a PASS/FAIL report |
+| `pipeline_doctor.py` | Read-only health check of the web channel and the content pipeline; one session, JSON + exit code |
+| `app_editor.py` | **Shared primitives** — the only implementation of every judge: version number, session-panel opening, choice-question detection, editor-tab claiming, `elementFromPoint` clickability, exact-match confirmations, reading the published page |
+| `app_fill.py` | `seed` (append section by section) / `topup` (resend empty ones, report duplicates) / `replace` (sync a changed portal) |
+| `app_feed_parts.py` | `split` (cut oversize sections on `<h3>`, pure function) / `check` (validate `_ORDER.json`) / `feed` (text in parts + one message per figure) |
+| `app_feed_svgs.py` | Feed SVG figures one by one; placement rule "append, never replace; skip if already there" |
+| `space_upload.py`, `space_delete_files.py` | Upload Space files one by one with a 300 s list poll (≈1 MB files take >120 s to appear) / delete by file name |
+| `verify_app_visual.py` | Dense per-screen screenshots + a panel-colour pixel judge |
+| `map_screen.py`, `crawl_all.py`, `probe_settings.py`, `verify_all.py` | Desktop UI harvesting to `/tmp/quickmap/*.json`, settings probing, and a single-session PASS/FAIL sweep |
 
 ---
 
 ## 🧪 Tests
 
 ```bash
-uv run --with pytest --with playwright --with 'ruff>=0.12,<0.13' python -m pytest tests/ -v
+make check                 # lint + offline tests + README numbers (run before every push)
+make mutate                # mutation testing: every registered mutation must turn its test red
+make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Three layers, **84 tests** in total. What you see depends on what's running locally: with the Quick desktop app up, this machine reports 79 passed / 5 skipped (the 5 skips need a signed-in web channel); with no local Quick at all, 76 passed / 8 skipped.
+Four layers, **159 tests** in total (151 offline + 8 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
-- **Unit** (`test_unit.py`, 21 tests): the 11-area alias mapping; completeness of the `_VIEW_MAP` / `_FILTER_MAP` / `_PAGE_MAP` tables; `WEB_BASE` URL composition and `QUICK_WEB_ACCOUNT` resolution; CDP endpoints being loopback-only; the `status` JSON contract; the persistent profile being distinct from your main profile; the signed-in test and `QUICK_UNAUTH_MARKERS` override behaviour — **no real machine required**
-- **E2E** (`test_e2e.py`, 9 tests): 3 desktop (`status` / port / `read`) plus 6 web (`cdp_ok` / `signed_in` in `status`, signed-in state, the `goto`+`list` read path, native CDP screenshots, soft failure exiting 0, `delete-space` without `--confirm` exiting 2) — **auto-skipped when the channel isn't ready; all read-only, creates no assets**
-- **Regression** (`test_regression.py`, 54 tests): all 9 scripts parsed at the `requires-python` floor (`ast.parse(feature_version=)`), plus a `ruff --isolated --target-version py310 --select E9` syntax gate as a backstop, plus **a contract guardrail for each of the 35 web commands** (dispatch checked via AST, so it isn't pinned to one coding style), plus `--confirm` actually gating (AST-checked for `sys.exit`), plus port conventions staying consistent
+- **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
+- **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
+- **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
+- **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 35 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-> Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing — a port that's open but isn't DevTools is a real situation, and port-only probing gets it wrong. Ports are read from `QUICK_WEB_CDP_PORT` / `QUICK_CDP_PORT`, the same source the scripts under test use, so changing a port doesn't produce false reds.
->
-> The signed-in test in the suite comes from **the same source** as `web_ensure.unauth_markers()` (conftest imports it directly) instead of keeping a second copy, so the two can't drift apart.
+**Mutation testing**: `tests/mutations.ini` registers 19 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+
+> Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
 ### CI (GitHub Actions, `.github/workflows/ci.yml`)
 
@@ -198,8 +248,9 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **All pass / 0 skipped** — any skip here means a guardrail was silenced |
-| Real-machine layer | `-m realmachine` | **All skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
+| No-real-machine layer | `-m "not realmachine"` | **151 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| Real-machine layer | `-m realmachine` | **8 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
+| Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 
 - The workflow hardcodes `QUICK_CDP_PORT=59333` / `QUICK_WEB_CDP_PORT=59445` (ports nothing listens on), so a stray service occupying 9333/9445 on the runner can't "wake up" the real-machine tests and fail them.
 - There are two lint jobs: `ruff check .` (pinned to `ruff>=0.12,<0.13`, the same range as `pyproject.toml`, to avoid rule drift) and the `ruff --isolated --target-version py310 --select E9` syntax gate (`--isolated` bypasses the pyproject ignores, so tuning that ignore list can't get around it).
@@ -212,7 +263,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 ## ⚠️ Gotchas (learned the hard way)
 
 <details>
-<summary><b>Expand 8 field notes</b></summary>
+<summary><b>Expand 11 field notes</b></summary>
 
 1. **Debug ports only open at launch**: a running Chrome / Electron cannot have a debug port attached hot — it must be restarted with `--remote-debugging-port`. `quick_ctl.py ensure` handles that for the desktop; the web side launches with a persistent profile plus `--remote-debugging-port=9445`.
 2. **A LISTENing port is not a DevTools endpoint**: some local service listening on a port does not make it DevTools. We once read "the process wasn't launched with debug flags + an unrelated service holds the port" as "corporate policy blocks DevTools", and on the strength of that misreading locked the entire web channel into a convoluted workaround for nearly a release cycle. **Correct order of investigation: confirm the target process's launch flags first, and only then talk about external blocking.** Use `GET /json/version` returning browser info as the test — not `lsof`.
@@ -222,6 +273,9 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 6. **SPA timing**: text appearing ≠ the element being interactive (table rows and buttons mount later). Every click and row lookup uses self-retrying polling, not a fixed `sleep`.
 7. **Screen-recording permission**: without the "Screen Recording" permission, a terminal's `screencapture` fails with `could not create image from display`. CDP is more direct: `page.screenshot()` **doesn't need Screen Recording permission at all**.
 8. **Three traps with playwright over CDP**: don't call `b.new_page()` (it raises `Browser context management is not supported`); reuse the page inside `b.contexts[0]` whose URL matches the target site; open new tabs through the CDP HTTP endpoint `PUT /json/new?<url>`.
+9. **Never raise the browser to the foreground mid-run**: `page.bring_to_front()` makes Chrome the OS foreground window, so whatever you type or dictate next lands in Quick's composer. It happened twice on a real machine; a draft guard caught both (the pipeline refuses to clear a composer holding text it didn't write). Only `read_view` still brings the page forward, because a background tab doesn't render.
+10. **A choice question is not a reply**: a new editing session often opens with a multiple-choice question (`fieldset` + `role=radiogroup`). Treat only questions that appeared *after* your send and are still unanswered as pending — otherwise one old question blocks every later message.
+11. **Read the base version before sending**: if the base can't be read (panel closed, or the `(已发布)` suffix wasn't recognized), every later section is reported as "not landed" even though it landed. The pipeline now opens the panel first and refuses to send without a base.
 
 **Historical constraints from the early AppleScript implementation — gone since the move to CDP** (kept for the record):
 

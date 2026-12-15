@@ -1,0 +1,169 @@
+{
+ "kind": "flowchart",
+ "direction": "TB",
+ "theme": "aws",
+ "title": "内容流水线：HTML 门户 → Space → App",
+ "subtitle": "每一步的完成判据都是对方维护的状态，不是自己发出去的内容（v2.3 · 新版界面真机打通）",
+ "footer": "一条消息一个板块且 ≤24K 字符 · 版本号 +1 ≠ 改对，先发布再读已发布页 · Quick 反问就停下，不替人选",
+ "nodes": [
+  {
+   "id": "src",
+   "label": "本地 HTML 门户",
+   "icon": "glyph:doc",
+   "sub": "_ORDER.txt + 板块文件"
+  },
+  {
+   "id": "up",
+   "label": "Space 上传素材",
+   "icon": "glyph:bucket",
+   "sub": "逐个 · 300s 轮询列表"
+  },
+  {
+   "id": "mk",
+   "label": "create-app",
+   "icon": "glyph:action",
+   "sub": "打印 app_id"
+  },
+  {
+   "id": "q1",
+   "label": "板块 ≤24K？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "fill",
+   "label": "app_fill seed",
+   "icon": "glyph:worker",
+   "sub": "一板块一条"
+  },
+  {
+   "id": "split",
+   "label": "按 h3 切分",
+   "icon": "glyph:batch",
+   "sub": "app_feed_parts split / feed"
+  },
+  {
+   "id": "q3",
+   "label": "版本号涨了？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "ask",
+   "label": "停下 · 人工作答",
+   "icon": "glyph:user",
+   "sub": "Quick 用选择题反问",
+   "pulse": true
+  },
+  {
+   "id": "svg",
+   "label": "逐张喂图",
+   "icon": "glyph:chart",
+   "sub": "app_feed_svgs"
+  },
+  {
+   "id": "pub",
+   "label": "publish-app",
+   "icon": "glyph:cdn",
+   "sub": "--app <id> · 操作菜单 → 发布"
+  },
+  {
+   "id": "q2",
+   "label": "有空壳或重复？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "top",
+   "label": "topup",
+   "icon": "glyph:worker",
+   "sub": "只重发空壳"
+  },
+  {
+   "id": "ok",
+   "label": "像素判据 + 共享",
+   "icon": "glyph:shield",
+   "sub": "底板色占比 · share-app"
+  }
+ ],
+ "edges": [
+  {
+   "from": "src",
+   "to": "up",
+   "flow": "write"
+  },
+  {
+   "from": "up",
+   "to": "mk",
+   "flow": "control"
+  },
+  {
+   "from": "mk",
+   "to": "q1",
+   "flow": "control"
+  },
+  {
+   "from": "q1",
+   "to": "fill",
+   "flow": "write",
+   "label": "是"
+  },
+  {
+   "from": "q1",
+   "to": "split",
+   "flow": "write",
+   "label": "否"
+  },
+  {
+   "from": "fill",
+   "to": "q3",
+   "flow": "control"
+  },
+  {
+   "from": "split",
+   "to": "q3",
+   "flow": "control"
+  },
+  {
+   "from": "q3",
+   "to": "svg",
+   "flow": "write",
+   "label": "涨"
+  },
+  {
+   "from": "q3",
+   "to": "ask",
+   "flow": "error",
+   "label": "反问"
+  },
+  {
+   "from": "svg",
+   "to": "pub",
+   "flow": "control"
+  },
+  {
+   "from": "pub",
+   "to": "q2",
+   "flow": "read",
+   "label": "读 /view/"
+  },
+  {
+   "from": "q2",
+   "to": "top",
+   "flow": "error",
+   "label": "有"
+  },
+  {
+   "from": "q2",
+   "to": "ok",
+   "flow": "control",
+   "label": "无"
+  },
+  {
+   "from": "top",
+   "to": "pub",
+   "flow": "error",
+   "label": "再发布"
+  }
+ ]
+}

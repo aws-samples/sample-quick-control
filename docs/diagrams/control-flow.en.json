@@ -1,0 +1,111 @@
+{
+ "kind": "flowchart",
+ "direction": "TB",
+ "theme": "aws",
+ "title": "Web channel bring-up: from nothing to drivable",
+ "subtitle": "ensure is idempotent; the only human step is the first sign-in, then the session lives in the persistent profile",
+ "footer": "CDP binds 127.0.0.1 only · liveness via /json/version, not a LISTENing port · override sign-out markers with QUICK_UNAUTH_MARKERS",
+ "nodes": [
+  {
+   "id": "acct",
+   "label": "Set your account",
+   "icon": "glyph:key",
+   "sub": "QUICK_WEB_ACCOUNT / REGION"
+  },
+  {
+   "id": "ens",
+   "label": "web_ensure ensure",
+   "icon": "glyph:browser",
+   "sub": "persistent-profile Chrome"
+  },
+  {
+   "id": "c1",
+   "label": "CDP answering?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "rs",
+   "label": "restart",
+   "icon": "glyph:action",
+   "sub": "after port change / reset"
+  },
+  {
+   "id": "c2",
+   "label": "Signed in?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "login",
+   "label": "login",
+   "icon": "glyph:user",
+   "sub": "sign in by hand",
+   "pulse": true
+  },
+  {
+   "id": "drive",
+   "label": "chrome_as / pipeline",
+   "icon": "glyph:terminal",
+   "sub": "goto · list · create-app …"
+  },
+  {
+   "id": "doc",
+   "label": "doctor",
+   "icon": "glyph:audit",
+   "sub": "read-only check · JSON + exit code"
+  }
+ ],
+ "edges": [
+  {
+   "from": "acct",
+   "to": "ens",
+   "flow": "control"
+  },
+  {
+   "from": "ens",
+   "to": "c1",
+   "flow": "control"
+  },
+  {
+   "from": "c1",
+   "to": "rs",
+   "flow": "error",
+   "label": "no"
+  },
+  {
+   "from": "c1",
+   "to": "c2",
+   "flow": "control",
+   "label": "yes"
+  },
+  {
+   "from": "rs",
+   "to": "ens",
+   "flow": "error"
+  },
+  {
+   "from": "c2",
+   "to": "login",
+   "flow": "error",
+   "label": "no"
+  },
+  {
+   "from": "c2",
+   "to": "drive",
+   "flow": "request",
+   "label": "yes"
+  },
+  {
+   "from": "login",
+   "to": "drive",
+   "flow": "request",
+   "label": "after sign-in"
+  },
+  {
+   "from": "drive",
+   "to": "doc",
+   "flow": "read"
+  }
+ ]
+}

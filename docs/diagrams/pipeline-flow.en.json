@@ -1,0 +1,169 @@
+{
+ "kind": "flowchart",
+ "direction": "TB",
+ "theme": "aws",
+ "title": "Content pipeline: HTML portal → Space → App",
+ "subtitle": "Every step is judged by state Quick maintains, never by what we just sent (v2.3 · verified on the new UI)",
+ "footer": "One section per message, ≤24K chars · version +1 ≠ correct: publish, then read the published page · if Quick asks, stop",
+ "nodes": [
+  {
+   "id": "src",
+   "label": "Local HTML portal",
+   "icon": "glyph:doc",
+   "sub": "_ORDER.txt + section files"
+  },
+  {
+   "id": "up",
+   "label": "Upload to Space",
+   "icon": "glyph:bucket",
+   "sub": "one by one · poll 300s"
+  },
+  {
+   "id": "mk",
+   "label": "create-app",
+   "icon": "glyph:action",
+   "sub": "prints app_id"
+  },
+  {
+   "id": "q1",
+   "label": "Section ≤24K?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "fill",
+   "label": "app_fill seed",
+   "icon": "glyph:worker",
+   "sub": "one section / message"
+  },
+  {
+   "id": "split",
+   "label": "Split on h3",
+   "icon": "glyph:batch",
+   "sub": "app_feed_parts split / feed"
+  },
+  {
+   "id": "q3",
+   "label": "Version went up?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "ask",
+   "label": "Stop · human answers",
+   "icon": "glyph:user",
+   "sub": "Quick asked a choice question",
+   "pulse": true
+  },
+  {
+   "id": "svg",
+   "label": "Feed figures",
+   "icon": "glyph:chart",
+   "sub": "app_feed_svgs"
+  },
+  {
+   "id": "pub",
+   "label": "publish-app",
+   "icon": "glyph:cdn",
+   "sub": "--app <id> · actions menu"
+  },
+  {
+   "id": "q2",
+   "label": "Empty or duplicate?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "top",
+   "label": "topup",
+   "icon": "glyph:worker",
+   "sub": "resend empty ones only"
+  },
+  {
+   "id": "ok",
+   "label": "Pixel judge + share",
+   "icon": "glyph:shield",
+   "sub": "panel colour ratio · share-app"
+  }
+ ],
+ "edges": [
+  {
+   "from": "src",
+   "to": "up",
+   "flow": "write"
+  },
+  {
+   "from": "up",
+   "to": "mk",
+   "flow": "control"
+  },
+  {
+   "from": "mk",
+   "to": "q1",
+   "flow": "control"
+  },
+  {
+   "from": "q1",
+   "to": "fill",
+   "flow": "write",
+   "label": "yes"
+  },
+  {
+   "from": "q1",
+   "to": "split",
+   "flow": "write",
+   "label": "no"
+  },
+  {
+   "from": "fill",
+   "to": "q3",
+   "flow": "control"
+  },
+  {
+   "from": "split",
+   "to": "q3",
+   "flow": "control"
+  },
+  {
+   "from": "q3",
+   "to": "svg",
+   "flow": "write",
+   "label": "up"
+  },
+  {
+   "from": "q3",
+   "to": "ask",
+   "flow": "error",
+   "label": "asked"
+  },
+  {
+   "from": "svg",
+   "to": "pub",
+   "flow": "control"
+  },
+  {
+   "from": "pub",
+   "to": "q2",
+   "flow": "read",
+   "label": "read /view/"
+  },
+  {
+   "from": "q2",
+   "to": "top",
+   "flow": "error",
+   "label": "yes"
+  },
+  {
+   "from": "q2",
+   "to": "ok",
+   "flow": "control",
+   "label": "no"
+  },
+  {
+   "from": "top",
+   "to": "pub",
+   "flow": "error",
+   "label": "republish"
+  }
+ ]
+}

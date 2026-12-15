@@ -1,13 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="sample-quick-control logo">
+  <title>sample-quick-control</title>
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#4A90D9"/>
-      <stop offset="100%" style="stop-color:#7B68EE"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#232F3E"/>
+      <stop offset="1" stop-color="#16191F"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
-  <polygon points="288,110 158,272 228,272 206,382 330,220 260,220" fill="#fff" opacity="0.95"/>
-  <polygon points="300,268 300,404 330,374 354,422 380,410 356,362 394,346"
-           fill="#fff" stroke="#3D62CB" stroke-width="34" stroke-linejoin="round"
-           paint-order="stroke"/>
+  <rect width="512" height="512" rx="104" fill="url(#bg)"/>
+  <!-- two targets: desktop window (left) and web window (right) -->
+  <rect x="84" y="150" width="148" height="112" rx="16" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+  <line x1="84" y1="184" x2="232" y2="184" stroke="#FFFFFF" stroke-width="10"/>
+  <rect x="280" y="150" width="148" height="112" rx="16" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+  <circle cx="354" cy="215" r="26" fill="none" stroke="#FFFFFF" stroke-width="10"/>
+  <line x1="328" y1="215" x2="380" y2="215" stroke="#FFFFFF" stroke-width="8"/>
+  <!-- one protocol: both converge on a single control node -->
+  <path d="M158 262 V312 Q158 336 182 336 H232" fill="none" stroke="#FF9900" stroke-width="14" stroke-linecap="round"/>
+  <path d="M354 262 V312 Q354 336 330 336 H280" fill="none" stroke="#FF9900" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="336" r="34" fill="#FF9900"/>
+  <path d="M244 320 L272 336 L244 352 Z" fill="#232F3E"/>
+  <!-- status bar: the run is observed, not assumed -->
+  <rect x="176" y="404" width="160" height="14" rx="7" fill="#FF9900" opacity="0.55"/>
 </svg>

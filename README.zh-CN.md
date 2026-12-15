@@ -11,11 +11,13 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-84-brightgreen.svg)](./tests)
+[![tests](https://img.shields.io/badge/tests-159%20(151%2B8%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-19%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-2.3.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
-凡 Amazon Quick 界面能点的，都能程序化自动化：发消息 / 收回复 / 生成看板 / 建 App / 建 Flow / 深度研究 / 管理 Spaces & Dashboards。
+凡 Amazon Quick 界面能点的，都能程序化自动化：发消息 / 收回复 / 生成看板 / 建 App / 建 Flow / 深度研究 / 管理 Spaces —— 还能把整个本地 HTML 门户逐板块搬进 Space 与已发布的 App，每一步都以 Quick 自己维护的状态为判据。
 
 </div>
 
@@ -32,7 +34,10 @@
 
 ## 🏗️ Architecture 架构：双目标 · 单协议（CDP）
 
-![架构图](./docs/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture.dark.svg">
+  <img src="./docs/architecture.svg" alt="架构图">
+</picture>
 
 编排方（Claude Code、你自己的 Python 脚本、CI 任务）遥控两个**目标进程**，协议统一为 Chrome DevTools Protocol，差异只在进程与端口：
 
@@ -51,7 +56,10 @@
 
 网页版通道从零到可驱动的完整流程（含**人工介入点**：首次登录）见控制流程图：
 
-![控制流程图](./docs/control-flow.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/control-flow.dark.svg">
+  <img src="./docs/control-flow.svg" alt="网页通道就绪流程">
+</picture>
 
 **为什么网页版要用一个独立的持久 profile**：CDP 需要 `--remote-debugging-port`，而日常主浏览器通常不开这个端口，也不该为自动化去重启它。独立 `--user-data-dir` 让调试实例与你的主浏览器互不干扰，同时把登录 cookie 持久化在该目录里 —— **只需首次人工登录一次**，之后 `ensure` 都是幂等的。
 
@@ -59,10 +67,12 @@
 
 ## ✨ 能干什么
 
-- 🖥️ **桌面端 59 个命令**：对话 / 历史 / 模型与思考强度 / 附件 / 导航 / 设置 / Activity feed / Agents / Mission Control / 连接器 / 消息级操作
-- 🗣️ **自然语言触发**：Research 深度研究、Application 一句话生成 App、Flows 定时任务、Chat agents
-- 🌐 **网页版 35 个命令**：11 区导航、搜索、筛选、排序、分页、建删空间、建/编辑/发布/分享 App、CDP 原生截图
-- 📟 **可被上层脚本调用**：所有脚本都是自包含 CLI，`subprocess` 调用即可编排成任意剧本
+- 🖥️ **桌面端 60 个命令**：对话 / 历史 / 附件 / Feed / Routines / Customize / Mission control / 设置 / 消息操作 —— 按 2026-12 改版后的新左栏逐区复验；旧命令名自动映射，入口已不存在的命令退 **4**，不猜着点
+- 🗣️ **自然语言触发**：Research 深度研究、一句话生成 App、Flows 定时任务、Chat agents
+- 🌐 **网页版 13 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses… 导航、搜索、筛选、排序、分页、创建、删除
+- 🧱 **内容流水线**：HTML 门户 → Space → App，新版界面下真机全流程打通（建 App 49s · 追加 30–45s/板块 · Quick 用选择题反问时 20s 内识别并停下等人）
+- 🩺 **只读体检**：`make doctor APP=<app_id>` 单会话查 CDP / 登录 / 13 区路由 / 已发布页 / 编辑器 —— Quick 改版后先跑它
+- 📟 **可被上层脚本调用**：每个脚本都是自包含 CLI；退出码即接口（0 成功 · 1 失败 · 2 参数错 · 3 Quick 反问 · 4 入口已改版）
 
 ---
 
@@ -136,6 +146,38 @@ uv run --with playwright python chrome_as.py screenshot /tmp/web.png
 
 ---
 
+## 🧱 内容流水线：HTML 门户 → Space → App
+
+把一个大型本地 HTML 门户搬进 Quick：**Space** 存素材，**App** 是阅读层。权威的分步规程见 `SKILL.md`「内容流水线」节。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/pipeline-flow.dark.svg">
+  <img src="./docs/pipeline-flow.svg" alt="内容流水线流程图">
+</picture>
+
+```bash
+cd scripts
+C="uv run --with playwright python chrome_as.py"
+$C create-app "用 <Space> 里的文件做一个 App"                # 打印 app_id=<uuid>；Quick 反问则退 3
+uv run --with playwright python app_fill.py <app_id> <sections_dir> seed    # 一条消息一个板块
+$C publish-app --app <app_id>                                # 操作菜单 → 发布 → 确认
+uv run --with playwright python app_fill.py <app_id> <sections_dir> topup   # 只重发空壳板块
+cd .. && make doctor APP=<app_id>                            # 只读体检
+```
+
+**四条硬约束（每条都是一次真机翻车换来的）：**
+
+1. **一条消息只喂一个板块，且 ≤24K 字符。** 批量喂会被摘要成空壳（保真 27%）；32K 单条等 900s 也不落地。
+2. **完成判据 = 会话面板里的版本号涨了** —— 只读单个按钮的完整文字（`版本 N`，可带 `(已发布)`），不读页面正文：正文里有你刚灌进去的内容（如日期 `2026-08-18`）。读不到基线版本就拒绝发送。
+3. **超时 ≠ 失败，版本 +1 ≠ 改对。** 先发布，再读已发布的 `/view/` 页决定重发什么。
+4. **Quick 用选择题反问就停下。** 只认**发送后新出现且未作答**的题（旧题留在会话里）；流水线退 3，由人作答，绝不替人选。
+
+实测保真度：批量 **27%** → 一板块一条 **79.1%** → 加版本号判据 + 位置规则 + 切分 **97.5%（1 轮）**；此后三个真实门户 97.3% / 99.3% / 99.9%。
+
+> ⚠️ 这里的每个写操作（建 / 追加 / 发布 / 共享）都会改真实资产。先在一个可丢弃的 App 上试；不要对不属于你的 App 跑写命令。App 写命令必须显式 `--app <uuid>`，没有「取第一个标签」的兜底。
+
+---
+
 ## 📦 可选：作为 Claude Code Skill 安装
 
 本项目有**双重身份**：既是独立可用的 CLI 工具集，也是一个 Claude Code Skill（靠 `SKILL.md` 的 frontmatter 声明触发词）。安装 = **把仓库软链接进 `~/.claude/skills/`**：
@@ -162,31 +204,39 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | 脚本 | 作用 |
 |---|---|
-| `quick_ctl.py` | 桌面端 CDP 控制，**59 个命令**（对话 / 历史 / 模型 / 附件 / 导航 / 设置 / 消息操作 / 等待策略），端口 `:9333` |
-| `chrome_as.py` | 网页版 CDP 控制，**35 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / 建删空间 / 建发布 App），端口 `:9445` |
-| `web_ensure.py` | 网页版通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
-| `map_screen.py`、`crawl_all.py` | 界面元素采集（单屏 / 遍历桌面端各屏），dump 到 `/tmp/quickmap/*.json` |
-| `crawl_web_deep.py`、`probe_web_areas.py` | 网页 11 区采集与探测 —— ⚠️ 仍为早期实现，**未随 CDP 迁移**，待改造 |
-| `probe_settings.py` | 桌面端设置页探测 |
-| `verify_all.py` | 单会话跑遍桌面端所有能力，出 PASS/FAIL 报告 |
+| `quick_ctl.py` | 桌面端 CDP 控制，**60 个命令**，端口 `:9333`。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
+| `chrome_as.py` | 网页版 CDP 控制，**35 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
+| `web_urls.py` | 网页版 URL 约定的**唯一来源**（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`） |
+| `web_ensure.py` | 网页通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
+| `pipeline_doctor.py` | 网页通道 + 内容流水线只读体检；单会话，JSON + 退出码 |
+| `app_editor.py` | **共享原语库** —— 所有判据的唯一实现：版本号、会话面板展开、选择题反问检测、编辑会话标签认领、`elementFromPoint` 可点判据、确认按钮精确匹配、读已发布页 |
+| `app_fill.py` | `seed`（逐板块追加）/ `topup`（补空壳、报重复）/ `replace`（门户改了同步进 App） |
+| `app_feed_parts.py` | `split`（按 `<h3>` 切超长板块，纯函数）/ `check`（校验 `_ORDER.json`）/ `feed`（正文分段 + 每张图一条） |
+| `app_feed_svgs.py` | SVG 逐张喂进 App；位置规则「追加而非替换 / 已存在则不动」 |
+| `space_upload.py`、`space_delete_files.py` | 逐个上传 Space 文件 + 300s 轮询列表（~1MB 文件 >120s 才出现）/ 按文件名删除 |
+| `verify_app_visual.py` | 密集逐屏截图 + 底板色像素判据 |
+| `map_screen.py`、`crawl_all.py`、`probe_settings.py`、`verify_all.py` | 桌面端界面采集到 `/tmp/quickmap/*.json`、设置页探测、单会话 PASS/FAIL 全检 |
 
 ---
 
 ## 🧪 测试
 
 ```bash
-uv run --with pytest --with playwright --with 'ruff>=0.12,<0.13' python -m pytest tests/ -v
+make check                 # lint + 无真机测试 + README 数字核对（推前必跑）
+make mutate                # 变异验证：每条登记的变异都必须让对应测试变红
+make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-三层，共 **84 项**（本机实测 79 passed / 5 skipped —— skip 的是需要已登录网页版通道的那 5 项）：
+四层，共 **159 项**（151 无真机 + 8 真机）；通道未就绪的真机测试自动 skip。
 
-- **单元**（`test_unit.py`，21 项）：11 区别名映射、`_VIEW_MAP`/`_FILTER_MAP`/`_PAGE_MAP` 映射表完整、`WEB_BASE` URL 拼装与 `QUICK_WEB_ACCOUNT` 取值、CDP 端点只连回环、`status` JSON 契约、持久 profile 必须独立于主 profile、登录态判据与 `QUICK_UNAUTH_MARKERS` 覆盖行为 —— **不需真机**
-- **E2E**（`test_e2e.py`，9 项）：桌面端 3 项（`status`/端口/`read`）+ 网页版 6 项（`status` 的 `cdp_ok`/`signed_in`、登录态、`goto`+`list` 读通路、CDP 原生截图、软失败 exit 0、`delete-space` 缺 `--confirm` exit 2）—— **通道未就绪自动 skip，全部只读、不建资产**
-- **回归**（`test_regression.py`，54 项）：9 个脚本按 `requires-python` 最低版本解析（`ast.parse(feature_version=)`）+ `ruff --isolated --target-version py310 --select E9` 语法门兜底 + **35 个网页命令逐个契约护栏**（AST 解析 dispatch，不绑死写法）+ `--confirm` 真把关（AST 查 `sys.exit`）+ 端口约定一致
+- **单元**（`test_unit.py`、`test_web_ensure.py`）：13 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
+- **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
+- **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
+- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、35 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-> 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`）而非只探端口 LISTEN —— 端口开着但不是 DevTools 的情况真实存在，只探端口会误判。端口从 `QUICK_WEB_CDP_PORT` / `QUICK_CDP_PORT` 读，与被测脚本同源，否则改端口会假红。
->
-> 登录态判据在测试里与 `web_ensure.unauth_markers()` **同源**（conftest 直接 import），不再各抄一份，避免两处漂移。
+**变异测试**：`tests/mutations.ini` 19 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+
+> 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
 ### CI（GitHub Actions，`.github/workflows/ci.yml`）
 
@@ -194,8 +244,9 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **全 pass / 0 skipped** —— 出现 skip 即说明护栏被静默 |
-| 真机层 | `-m realmachine` | **全 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
+| 无真机层 | `-m "not realmachine"` | **151 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 真机层 | `-m realmachine` | **8 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
+| 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 
 - workflow 里写死 `QUICK_CDP_PORT=59333` / `QUICK_WEB_CDP_PORT=59445`（不存在的端口），防止 runner 上偶然有服务占用 9333/9445 把真机测试"唤醒"后失败。
 - 另有两个 lint 作业：`ruff check .`（版本钉在 `ruff>=0.12,<0.13`，与 `pyproject.toml` 同源，避免规则漂移）与 `ruff --isolated --target-version py310 --select E9` 语法门（`--isolated` 绕过 pyproject 的 ignore，保证有人调 ignore 列表也绕不过）。
@@ -208,7 +259,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 ## ⚠️ 踩坑录（血泪固化）
 
 <details>
-<summary><b>展开 8 条实战踩坑</b></summary>
+<summary><b>展开 11 条实战踩坑</b></summary>
 
 1. **调试端口只在启动时开**：运行中的 Chrome / Electron 无法热加调试端口，必须带 `--remote-debugging-port` 重启。桌面端由 `quick_ctl.py ensure` 处理；网页端用持久 profile + `--remote-debugging-port=9445` 起。
 2. **端口 LISTEN ≠ 是 DevTools**：本机某端口有服务在听，不等于它是 DevTools 端点。曾把「进程没带调试参数 + 端口被无关服务占用」误读成「企业策略封锁了 DevTools」，据此把整条网页通道锁在一个绕远的方案上近一个版本周期。**正确排查顺序：先确认目标进程的启动参数，再谈外部封锁**；判据用 `GET /json/version` 是否返回浏览器信息，不用 `lsof`。
@@ -218,6 +269,9 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 6. **SPA 时序**：文本出现 ≠ 元素可交互（表格行 / 按钮后挂载）。所有点击与行定位用自重试轮询，不用固定 `sleep`。
 7. **系统截图权限**：终端无「屏幕录制」权限时 `screencapture` 报 `could not create image from display`。CDP 下更直接：`page.screenshot()` **不依赖屏幕录制权限**。
 8. **playwright over CDP 三坑**：不要 `b.new_page()`（报 `Browser context management is not supported`）；要复用 `b.contexts[0]` 里 URL 命中目标站点的 page；开新标签走 CDP HTTP `PUT /json/new?<url>`。
+9. **运行中绝不把浏览器提到前台**：`page.bring_to_front()` 会把 Chrome 变成系统前台窗口，你接下来打的字 / 口述就落进 Quick 的输入框。真机上发生过两次，都被草稿保护拦下（输入框里有不是自己写的文字就拒绝清空）。只有 `read_view` 仍会提前台 —— 后台标签不渲染。
+10. **选择题不是回复**：新的编辑会话常以一道选择题开场（`fieldset` + `role=radiogroup`）。只把**发送后新出现且仍未作答**的题当成待处理 —— 否则一道旧题会挡住之后每一条消息。
+11. **发送前先读基线版本**：基线读不到（面板没展开，或没认出 `(已发布)` 后缀）时，之后每个板块都会被报「没落地」，尽管它们其实落地了。现在流水线先展开面板，读不到基线就拒绝发送。
 
 **早期 AppleScript 实现的历史约束 —— 迁到 CDP 后已消除**（保留备查）：
 

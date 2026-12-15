@@ -1,0 +1,111 @@
+{
+ "kind": "flowchart",
+ "direction": "TB",
+ "theme": "aws",
+ "title": "网页通道就绪：从零到可驱动",
+ "subtitle": "ensure 幂等；唯一的人工环节是首次登录，此后会话存在持久 profile 里",
+ "footer": "CDP 只绑 127.0.0.1 · 端口靠 /json/version 验真，不靠端口 LISTEN · 未登录判据可用 QUICK_UNAUTH_MARKERS 覆盖",
+ "nodes": [
+  {
+   "id": "acct",
+   "label": "设置账户",
+   "icon": "glyph:key",
+   "sub": "QUICK_WEB_ACCOUNT / REGION"
+  },
+  {
+   "id": "ens",
+   "label": "web_ensure ensure",
+   "icon": "glyph:browser",
+   "sub": "起持久 profile Chrome"
+  },
+  {
+   "id": "c1",
+   "label": "CDP 在响应？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "rs",
+   "label": "restart",
+   "icon": "glyph:action",
+   "sub": "改端口 / 清状态后"
+  },
+  {
+   "id": "c2",
+   "label": "已登录？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "login",
+   "label": "login",
+   "icon": "glyph:user",
+   "sub": "在弹出窗口人工登录",
+   "pulse": true
+  },
+  {
+   "id": "drive",
+   "label": "chrome_as / 流水线",
+   "icon": "glyph:terminal",
+   "sub": "goto · list · create-app …"
+  },
+  {
+   "id": "doc",
+   "label": "doctor",
+   "icon": "glyph:audit",
+   "sub": "只读体检 · JSON + 退出码"
+  }
+ ],
+ "edges": [
+  {
+   "from": "acct",
+   "to": "ens",
+   "flow": "control"
+  },
+  {
+   "from": "ens",
+   "to": "c1",
+   "flow": "control"
+  },
+  {
+   "from": "c1",
+   "to": "rs",
+   "flow": "error",
+   "label": "否"
+  },
+  {
+   "from": "c1",
+   "to": "c2",
+   "flow": "control",
+   "label": "是"
+  },
+  {
+   "from": "rs",
+   "to": "ens",
+   "flow": "error"
+  },
+  {
+   "from": "c2",
+   "to": "login",
+   "flow": "error",
+   "label": "否"
+  },
+  {
+   "from": "c2",
+   "to": "drive",
+   "flow": "request",
+   "label": "是"
+  },
+  {
+   "from": "login",
+   "to": "drive",
+   "flow": "request",
+   "label": "登录后"
+  },
+  {
+   "from": "drive",
+   "to": "doc",
+   "flow": "read"
+  }
+ ]
+}

@@ -1,220 +1,212 @@
 ---
 name: amazon-quick-control
-description: 程序化控制本机 macOS 上的 Amazon Quick——桌面端（Electron，CDP :9333）发消息/收回复、开新对话、切历史、切模型/思考强度、上传文件、@agent、看 Activity feed、Mission Control、连接器、生成交付物；网页版（Chrome CDP :9445，quicksight.aws.amazon.com）11 区导航/搜索/筛选/建删空间/建发布 App。凡 Quick 界面能点的都能自动化。触发词：控制 Amazon Quick、操纵 Quick、自动化 Quick、让 Quick 做、在 Quick 里、Quick desktop 自动化、quick_ctl、Quick 网页版、quicksight 网页自动化、Quick Spaces、建空间、发布 Quick App。当用户要用 AI 自动驱动本机 Amazon Quick 桌面客户端或其网页版执行任何操作时使用。
+description: 程序化控制本机 macOS 上的 Amazon Quick——桌面端（Electron，CDP :9333）发消息/收回复、开新对话、切历史、切模型/思考强度、上传文件、@agent、看 Activity feed、Mission Control、连接器、生成交付物；网页版（Chrome CDP :9445，quicksight.aws.amazon.com）13 区导航/搜索/筛选/建删空间/建发布共享 App；内容流水线：大 HTML 门户→ Space 知识库 → 逐板块灌进 App → 发布 → 校验保真度。凡 Quick 界面能点的都能自动化。触发词：控制 Amazon Quick、操纵 Quick、自动化 Quick、让 Quick 做、在 Quick 里、Quick desktop 自动化、quick_ctl、Quick 网页版、quicksight 网页自动化、Quick Spaces、建空间、上传 Space 文件、发布 Quick App、灌 App、App 保真度、共享 App、Chat agent 指令。当用户要用 AI 自动驱动本机 Amazon Quick 桌面客户端或其网页版执行任何操作时使用。
 ---
 
 # Amazon Quick 控制 skill
 
-通过 **Chrome DevTools Protocol（CDP）** 控制本机 Amazon Quick 的**两个目标**，协议统一，差异只在进程与端口：
+**这是「演员」层**:驱动 Quick 点 / 填 / 读 / 等。具体演示剧本、客户内容(门户 HTML、`_ORDER.json`、交付门禁)住在各自的仓库,用 `subprocess` 调本 skill。
 
-| 目标 | 进程 | 端口 |
-|---|---|---|
-| 桌面端 | Amazon Quick.app（Electron） | `:9333` |
-| 网页版 | Google Chrome（持久 profile `~/.chrome-cdp-profile`）→ `quicksight.aws.amazon.com` | `:9445` |
+通过 **CDP** 控制本机 Amazon Quick 的两个目标,协议统一,差异只在进程与端口:
 
-已在真机验证：桌面端读界面 / 输入 / 发送 / 收回复 / 全 UI 导航全部打通；网页版 CDP 通道打通（含登录态持久、`locator.fill()` 直写 MUI）。
+| 目标 | 进程 | 端口 | 脚本 |
+|---|---|---|---|
+| 桌面端 | Amazon Quick.app(Electron) | `:9333` | `quick_ctl.py` |
+| 网页版 | Chrome 持久 profile `~/.chrome-cdp-profile` → `quicksight.aws.amazon.com` | `:9445` | `web_ensure.py` + `chrome_as.py` + 内容流水线 |
+
+`:9222` 是**与 DevTools 无关的其他服务,永不连接**(v1.x 曾误判它为「被策略掐死的 DevTools」,实为那个端口上就没有 DevTools)。
 
 ## 前提
 
-- **本 skill 以软链接方式安装**：`~/.claude/skills/amazon-quick-control` → 仓库 clone 处（如 `~/Code/sample-quick-control`）。下文命令里的 `~/.claude/skills/amazon-quick-control/scripts` 与仓库内 `scripts/` 是同一份文件，改代码即时生效。若该软链接不存在，见 [README.zh-CN.md](./README.zh-CN.md) 的「安装」节（英文版：[README.md](./README.md)）。
-- 本机已装 `/Applications/Amazon Quick.app` 且已登录。
-- Quick 必须**带调试端口运行**。skill 的 `ensure` 会自动处理（未开则重启加参数）。
-- 一律用 `uv run --with playwright`（用户全局铁律：Python 用 uv）。
-- **首次**在新机器上需装浏览器驱动一次：`uv run --with playwright python -m playwright install chromium`（连本机 Electron 其实不需要下载 Chromium，但 playwright 包要在）。
+- 以软链接安装:`~/.claude/skills/amazon-quick-control` → 仓库 clone 处(如 `~/Code/sample-quick-control`);改代码即时生效。安装见 [README.md](./README.md)「Installation」/ [README.zh-CN.md](./README.zh-CN.md)「安装」。
+- 本机已装 `/Applications/Amazon Quick.app` 且已登录;一律 `uv run --with playwright`。
+- 新机器首次:`uv run --with playwright python -m playwright install chromium`。
+- 网页版首次:`export QUICK_WEB_ACCOUNT=<你的 Quick 账户名>`(或 `QUICK_WEB_REGION` / 整体覆盖 `QUICK_WEB_BASE`,唯一来源 `scripts/web_urls.py`)→ `uv run python web_ensure.py ensure`(起 CDP 实例,幂等)→ `login`(**在弹出窗口里人工登录**,不自动登录)。之后会话持久,日常只需 `ensure`。未登录页特征可用 `QUICK_UNAUTH_MARKERS` 覆盖。
 
 ## 快速开始
 
 ```bash
 cd ~/.claude/skills/amazon-quick-control/scripts
 Q="uv run --with playwright python quick_ctl.py"
-
-$Q ensure                      # 确保带调试端口运行(未开会重启)
-$Q status                      # 连接/模型状态
-$Q ask "帮我分析这份收入数据的异常"   # 发送并等回复
-$Q screenshot /tmp/q.png       # 截图看结果
+$Q ensure                      # 桌面端带调试端口运行(未开会重启)
+$Q ask "帮我分析这份收入数据的异常"
+$Q screenshot /tmp/q.png
+C="uv run --with playwright python chrome_as.py"
+uv run python web_ensure.py ensure && $C goto spaces && $C dump quicksight
+make doctor APP=<app_id>       # 网页通道 + 流水线只读体检(Quick 改版后、拿不准时先跑)
 ```
 
-## 核心铁律（踩坑固化，改脚本必读）
+## 核心铁律(改脚本必读)
 
-1. **调试端口**：Quick 默认不开 CDP。`ensure` 用 `--remote-debugging-port=9333` 启动可执行文件（`open --args` 对 Electron 不可靠，必须直接跑 `.../MacOS/Amazon Quick`）。端口可用 `QUICK_CDP_PORT` 改。
-2. **连对不连错**：`:9222` 已被**与 DevTools 无关的其他服务**占用（不是 Chrome 的调试端口），所以桌面端用 `:9333`、网页 CDP 用 `:9445`。连接时按 `title=="Amazon Quick"` 选主渲染窗口，不要 `pages[0]`。<br>端口分工：`:9333` Quick Electron · `:9445` CDP Chrome（`~/.chrome-cdp-profile`）· `:9222` 无关服务，**勿连**。<br>⚠️ 这条曾是误判之源：v1.x 把 `:9222` 的 `/json/* 404` 读成"DevTools 被策略掐死"，实为那个端口上就没有 DevTools。
-3. **Settings 子项必须 JS click**：`Capabilities/My computer/My context/Customization` 是 `button.settings-sub-item`，被 `chat-section-content` DIV 覆盖，普通 click 和 force click 都被遮挡打不中——**必须 `locator.evaluate("el=>el.click()")`**。已封装在 `_click_setting()`。
-4. **等生成结束**：发送后用 `_wait_idle()`（文字稳定 2 轮 + 无 Stop 按钮）判定完成，别用固定 sleep。
-5. **输入框**：`placeholder` 含 "Ask a question" 的 textarea；输入前先 `Meta+A`→`Backspace` 清空。
-6. **每条命令独立连接**：`quick_ctl.py` 每次调用新建 CDP 连接（简单可靠）；批量操作若嫌慢，写单会话脚本参照 `crawl_all.py`。
-7. **单实例（桌面端）**：Quick 只有一个窗口一个控制通道。**不要并发**多个脚本同时驱动，会抢输入框/导航状态打架。要并行只能并行"分析已 dump 的界面数据"，动作串行。
-8. **单实例（网页端，同等约束）**：真机只有**一个** CDP Chrome 实例、单会话。**不要并发驱动**；**只读优先**，一次一个动作；写操作先确认。并发会互相抢导航/焦点，且在生产资产上出错代价高。
+1. **调试端口**:`ensure` 直接跑 `.../MacOS/Amazon Quick --remote-debugging-port=9333`(`open --args` 对 Electron 不可靠)。端口可用 `QUICK_CDP_PORT` / `QUICK_WEB_CDP_PORT` 改。
+2. **连对窗口**:桌面端按 `title=="Amazon Quick"` 选主渲染窗口,不要 `pages[0]`;网页版按 URL 精确选标签(见铁律 9)。
+3. **桌面端点击一律走 `_click()`**:先真实点击 3s,不行退 DOM click 并在 stderr 留痕。2026-12 实测:对话框关闭后遮罩卡在 `data-ending-style`(窗口在后台,过渡动画不结束)吃掉整页指针 —— 检测到就直接 DOM click。改版后**没找到入口的命令退 4**(`EXIT_MOVED`),不猜着点。
+4. **等生成结束**用判据,不用固定 sleep:桌面对话 `_wait_idle()`;**看板类 artifact 有长静默期**(跑 Python 时不吐字),要用 `wait-done`(Stop 按钮消失)+ 固定缓冲。可靠 >> 快。
+5. **输入框**:placeholder 含 "Ask a question" 的 textarea;输入前 `Meta+A`→`Backspace`。
+6. **含 `$` 的文本传参用 `"$(cat 文件)"`** —— `$6,644,960` 会被 shell 吃成 `,644,960`。
+7. **单实例、不并发**:桌面端与网页端各只有一个控制通道。并发会抢输入框/导航;要并行只能并行「分析已 dump 的数据」。
+8. **网页版只读优先**:写操作(建/删/发布/共享)= 生产资产,只在用户明确要求时跑。
+9. **多标签共存时按 id 精确匹配**:`[-1]` 曾取到另一个客户的 App 页,对错页轮询了 18 分钟。每次 `publish-app` 都开新页,`/view/<App>` 常有 3+ 个陈旧标签。
+10. **点按钮同时锁「文本精确匹配」和「作用域」**:子串 `/allow|deny/i` 把 Deny 也点了;不限 dialog 拿到工具栏同名「发布」→ 无限循环。
 
-## 全部命令（对应 UI 每个可操作处）
+## 🎯 判据铁律:观测量必须与被观测对象隔离
 
-运行 `uv run --with playwright python quick_ctl.py`（无参数）看完整帮助。分组：
+最容易犯的错不是选择器写错,而是**判据测错了对象**。全部实测踩过:
+
+| 错误判据 | 为什么骗人 | 代价 |
+|---|---|---|
+| 页面文本连续两轮不变 = 构建完成 | 输入框**回显我刚发的消息** | 连发 4 个板块只落地 1 个 |
+| body 上跑 `版本\s*(\d+)` | 匹配到**灌进去的内容**里的「版本 2026-08-18_01」 | 读出 2026,一路超时 |
+| 页面含「已发布」= 发布成功 | **上一次发布**留下的字样 | `/view/` 里 SVG 仍是 0 |
+| rect 有宽高 + visible = 能点 | 元素在**视口之外**(x=1957 > 1920) | 11 个操作全部超时 |
+| `set_input_files` 成功 = 上传成功 | 处理有**分钟级延迟**(~1MB 要 >120s) | 误删重传在路上的文件 |
+| 前缀 in 全页 and 后缀 in 全页 = 文件存在 | 前缀命中同目录**旧文件** | 不存在也报存在 |
+| UI 显示 `Connected` = 已授权 | 后端仍 `auth_required` | 白查一轮 |
+| 版本号 +1 = 指令生效 | App **接受了改动但没改对** | 改外壳 4 次全「接受」,页面一字未变 |
+
+**对策(按优先级)**:
+1. 🥇 **用直接回答问题的原生查询**。「能点吗」= `document.elementFromPoint(中心点) === 元素`,一次回答存在/可见/在视口内/没被遮挡。
+2. 🥈 **用对方维护、我无法影响的计数器**:App 工具栏 `版本 N`,**只匹配单个按钮的完整文字**(`app_editor.parse_version`)。
+3. 🥉 **判据语义与问题对齐**:版本号回答「有没有改动」≠「内容到位没」。超时后**先读已发布页的实际内容**再决定重试。
+4. **相对定位 + 重试 = 覆盖风险**:prompt 写「追加到已有 figure 之后 / 已存在则不动」,不要写「放在 h2 下方」。
+5. **权限变更后用一次真实操作验证**,不信 UI 状态标签。
+
+## 桌面端命令(`quick_ctl.py`,无参数看完整帮助)
 
 | 组 | 命令 | 说明 |
 |---|---|---|
-| 连接 | `ensure` `status` `screenshot` `map` | map= dump 当前屏所有可点元素 |
-| 对话 | `send` `ask` `type` `clear-input` `read [--full]` `stop` `new-chat` `regenerate` | `type` 只输入不发(现场演示用) |
-| 历史 | `list-chats` `open-chat` `delete-chat --yes` `search-chats` `export` | delete 需 --yes |
-| 模型 | `set-model Fast\|Balanced\|Smart` `set-effort Low\|Med\|High` `set-mode` | |
-| 上下文 | `attach <文件>` `add-folder` `add-space` `web-search-toggle` | +号菜单：Upload files/Choose a folder/Spaces/Web search |
-| 导航 | `nav <New chat\|Activity feed\|My stuff\|Agents & skills\|Mission control>` `settings <子页>` | |
-| 功能区 | `feed [--ask]` `feed-done` `agents [--search]` `run-agent <名>` `mission [--filter]` `connectors [--search]` `artifacts` | |
-| 消息操作 | `msg-copy` `msg-reply` `msg-edit` `msg-react` `msg-more` | 实测：assistant气泡=Agent actions/Copy/Reply/React；user气泡=Copy/Reply/Edit。用 `.message.assistant`/`.message.user` 内 JS click |
-| 顶栏 | `task-list` `session-tabs` | 需在对话页(顶栏图标 x>1500) |
-| 本地文件 | `list-folders` `add-folder-dialog` `remove-folder` | My computer：本地文件夹授权管理 |
-| 连接器 | `refresh-connections` | Capabilities 页 |
-| 知识图谱/记忆 | `context-graph [--search]` `context-memory` `refresh-graph` | My context：graph标签=Refresh graph，Memory标签=Refresh memories |
-| 个性化 | `set-theme <名>` `set-feed-interval` `set-send-key` `set-browser` `set-response-pref "<偏好>"` `toggle-feed-source <名>` `clear-all-data --yes` | Customization：7主题/feed源开关/频率/自动化浏览器/发送键/回复偏好；clear需--yes |
-| 逃生舱 | `click "<文字>"` `click-role "<label>"` `eval "<js>"` `wait-idle` | 任意元素兜底 |
+| 连接 | `ensure` `status` `screenshot` `map` | map = dump 当前屏所有可点元素 |
+| 对话 | `send` `ask` `type` `clear-input` `read [--full]` `stop` `new-chat` `regenerate` `wait-done` | `type` 只输入不发(现场演示用) |
+| 历史 | `list-chats` `open-chat` `delete-chat --yes` `search-chats` `export` | |
+| 模型 | `set-model` `set-effort` `set-mode` | ⚠️ 2026-12:模型菜单只剩 Thinking 档位,未复验 |
+| 上下文 | `attach <文件>` `add-folder` `add-space` `web-search-toggle` | +号菜单 4 项 |
+| 导航 | `nav <Chat\|Feed\|Library\|Customize\|Routines\|Apps\|Spaces\|Mission control>` `settings <Settings\|My context\|Capabilities\|My computer>` | 旧名自动映射(`NAV_ALIAS`);Settings / My context 在用户菜单,Capabilities = 「Manage data sources and connections」 |
+| 功能区 | `feed [--ask]` `feed-done` `agents [--search]` `run-agent <名>` `mission [--filter All\|Needs input]` `routines [--search]` `run-routine <名> --yes` `connectors [--search]` `artifacts` | Mission control 是开关面板(已开不再点);Schedules → `routines` |
+| 消息操作 | `msg-copy` `msg-reply` `msg-edit` `msg-react` `msg-more` | assistant=Agent actions/Copy/Reply/React;user=Copy/Reply/Edit |
+| 顶栏 | `task-list` `session-tabs` | 需在对话页 |
+| 本地文件 | `list-folders` `add-folder-dialog` `remove-folder` | |
+| 连接器 / 记忆 | `refresh-connections` `context-graph [--search]` `context-memory` `refresh-graph` | |
+| 个性化 | `set-theme` `set-feed-interval` `set-send-key` `set-browser` `set-response-pref` `toggle-feed-source` `clear-all-data --yes` | ⚠️ 2026-12 改版后入口未定位 ⇒ 退 4 |
+| 逃生舱 | `click "<文字>"` `click-role "<label>"` `eval "<js>"` `wait-idle` | |
 
-### 穷尽核对（2026-07 实测，桌面版全覆盖）
-逐屏 dump 后确认已 skill 化的完整清单：主聊天(对话/模型/思考强度/附件/+号菜单4项) · 消息操作栏(user+assistant 全部按钮) · 顶栏(Task list/Session tabs/Export/Mission control) · 历史(列/开/搜/删/导出) · Activity feed · My stuff · Agents & skills(搜索/Create/@运行) · Mission Control(过滤/运行详情) · Settings 全 4 子页(Capabilities连接器 / My computer本地文件夹 / My context知识图谱+记忆 / Customization 7主题+feed源+频率+浏览器+发送键+回复偏好+Clear all data) · 自然语言触发 Research/Application/Flows/Spaces。**桌面端 UI 能点的均已覆盖**；`More` 菜单 6 项跳网页版，其能力多数已由桌面自然语言覆盖，**且网页版本身现已可程序化打开**——用 CDP 实例的 HTTP `PUT /json/new?<url>` 开页，持久 profile 里的登录态无需重认证（见网页 CDP 通道）。
+桌面端 UI 2026-12-15 按新版逐区复验(导航 / feed / mission / routines / 设置 / 记忆 / 连接器,只读,各 2–4s)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。
 
-## 现场演示配合
+### 桌面 vs 网页:谁能做什么
 
-做分享时 PPT 与 Quick 交替，可用 `type`（把 prompt 打进去让观众看，不急着发）或 `ask`（直接出结果）。示例：
-```bash
-$Q new-chat
-$Q attach ./sample-data/revenue_weekly.csv
-$Q ask "做交互式周度收入看板：总览/趋势/按分部/按区域/按产品5个tab+热力图,涨绿跌红"
-$Q screenshot /tmp/demo1.png    # 投屏或存档
-```
+- ✅ **桌面自然语言能触发**:Research(深度研究)、Application(会话内 App)、Flows/定时任务、Chat agents(写操作弹权限框需点 Allow)。
+- ⚠️ **必须走网页版**:**Space 的创建**(桌面无 `create_space`)、**原生 Dashboard 创建/发布**、**App 发布到库并共享**(桌面「生成」的 App 只是会话产物,团队访问不到)。
 
-## 界面图谱
-
-`scripts/` 下有采集工具：`map_screen.py`（单屏）、`crawl_all.py`（遍历所有屏）。各屏元素 dump 在 `/tmp/quickmap/*.json`。已知界面：主聊天、Activity feed、My stuff、Agents & skills、Mission control、Settings(Capabilities/My computer/My context/Customization)、模型菜单、+号菜单。
-
-## 验证
-
-`uv run --with playwright python scripts/verify_all.py` 单会话跑遍所有能力出 PASS/FAIL 报告。
-
-## 网页版功能 vs 桌面端触发（重要结论，2026-07 实测）
-
-`More` 菜单里的 **Apps / Chat agents / Research / Flows / Spaces / Dashboards** 是 `quick-web-menu-item`，点击跳**浏览器网页版**（Quick 的 web 控制台，需在浏览器里已登录）。
-
-- ✅ **多数能力桌面端用自然语言就能触发**（已实测通过 CDP:9333）：
-  - **Research（深度研究）**：`ask "深度研究 XX 课题"` → 桌面端自动 Browsed links / Searching web / Fetching，原生跑深度研究。✅
-  - **Application（应用程序/Apps）**：`ask "帮我做一个网页表单应用收集…"` → 桌面端 Loading HTML Design skill → 生成含表单/统计/CSV导出/localStorage 的完整 App，内联在对话里可交互。✅
-  - **Flows / Scheduled Tasks**：`ask "创建每周一早8点跑报告的定时任务…"` → 桌面 Flow/定时任务。✅
-  - **Chat agents**：`ask "创建 XX agent"` → 交互式创建+配置（**写操作会弹权限确认框，需点 Allow**）。✅
-- ⚠️ **两个硬缺口（桌面对话做不到）**：**Spaces 的"创建"**（无 `create_space` 工具，只能上传/搜索已有）、**原生 QuickSight Dashboard 的创建/发布**（只能查已有，创建限 Web 控制台）。这两个必须走**网页版**——见下方[网页版 CDP 通道](#网页版控制从-applescript-到-cdp)。
-
-### 网页版控制：从 AppleScript 到 CDP
-
-要自动化上面两个缺口，必须控制 Quick 网页版。早期版本（v1.x）曾判定"CDP 走不通、只有
-AppleScript 可行"，后经真机复核，**那两条 CDP 结论都是误判或归因错误**：
-
-| 方案 | v1.x 结论 | 真机复核 |
-|---|:---:|---|
-| **CDP-独立 profile** | ❌ 起不来 | ✅ **可行**，这就是现在的通道。独立 `--user-data-dir` + `--remote-debugging-port` 即可，登录态持久化在该目录里，首次人工登录一次就够 |
-| **CDP-主 profile** | ❌ `/json/*` 全 404，"DevTools 发现层被策略掐死" | ❌ 结论对、**归因全错（反面教材）**。主 Chrome **根本没带** `--remote-debugging-port`；`:9222` 上是**与 DevTools 无关的其他服务**，404 完全正常，playwright 的 `This does not look like a DevTools server` **字面为真**。"被策略掐死"是凭空归因 |
-| **AppleScript execute-javascript** | ✅ **唯一可行** | ✅（v1.x 通道，**已被 CDP 取代**）。功能确实读写俱全，代价是三层转义、JS 被迫 ES5、写操作靠剪贴板 hack 且**必须提标签到前台**（并非"零打扰"） |
-
-**教训（仍有效）**：**端口监听 ≠ 可用**；正确的排查顺序是**先验证目标进程的启动参数，
-再谈环境/策略限制** —— v1.x 跳过第一步，把一个可修的本地配置问题写成了不可逾越的红线，
-并据此把整条网页通道锁在 AppleScript 上将近一个版本周期。凡是"不可证伪的解释"
-（"就是被策略封了"）一旦写进文档，就没人再挑战它，所以下笔前必须先排除可验证的原因。
-
-### 网页版 CDP 通道用法
-
-前提：
-1. **起持久 profile + 调试端口**（端口只在启动时能开）。`web_ensure.py ensure` 已把这步
-   幂等封装，等价于：
-   ```bash
-   nohup "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-     --user-data-dir="$HOME/.chrome-cdp-profile" --remote-debugging-port=9445 \
-     --no-first-run --no-default-browser-check >/dev/null 2>&1 &
-   ```
-2. **首次人工登录一次**：`web_ensure.py login` 打开网页版并等你**在那个窗口里自己登录**
-   （工具不代填凭证）。登录态存在该 persistent profile 里，**实例重启后无需重新认证**。
-   未登录判据是 URL 命中 `QUICK_UNAUTH_MARKERS`（默认 `signin,login,authorize,oauth,sso`，
-   自家 IdP 域名不同就覆盖它）。
-3. **起始 URL 用环境变量配置**：`QUICK_WEB_REGION` + `QUICK_WEB_ACCOUNT`（或
-   `QUICK_WEB_BASE` 整体覆盖）。代码里的账户名只是占位符，跑之前先 export 成你自己的。
-
-**playwright over CDP 三坑（必读）**：
-- **禁用 `b.new_page()`** —— 报 `Browser context management is not supported`。
-- 要**复用 `b.contexts[0]` 中 url 含 `quicksight` 的 page**。
-- 开新标签走 CDP HTTP `PUT /json/new?<url>`。
-- 现代 JS（箭头 / spread）在 `page.evaluate` 里**正常**，无需 ES5。
-
-下表命令语义与选择器**沿用 v1.x 真机验证结果（未重新探测 UI）**，只换底层驱动为 CDP：
+## 网页版命令(`chrome_as.py`,底层 CDP)
 
 ```bash
-cd ~/.claude/skills/amazon-quick-control/scripts
-uv run python web_ensure.py ensure   # 前置:幂等起 CDP 实例(未起则启动并等端口就绪)
-C="uv run --with playwright python chrome_as.py"   # v2.0 起底层是 CDP
-# —— 通用原语 ——
-$C tabs                          # 列出 CDP 实例的 target(页面),取代 AppleScript 枚举窗口/标签
-$C state quicksight              # 读 url/title/signedIn/h1
-$C buttons quicksight            # 感知:扫全页可点元素(索引+文字)
-$C click quicksight "库"         # 按文字点击(playwright locator,自由点击的内核)
-$C fill quicksight "名称" "值"   # 按 label/placeholder 填输入框(底层=locator.fill(),不再走剪贴板+键盘)
-$C eval quicksight "<js>"        # 逃生舱:page.evaluate 注入任意 JS(也可从 stdin);可用现代 JS
-$C evalf quicksight <jsfile>     # 从文件读 JS 执行(便利手段;CDP 下已无 heredoc 转义问题,非必需)
-# —— 网页版读命令层(零副作用;命令语义与选择器沿用 v1.x 真机验证,驱动换为 CDP) ——
-$C goto spaces                   # 导航到11区任一(改location比点按钮稳):mystuff/spaces/research/agents/apps/flows/analyses/dashboards/data/personal/shared(支持中文别名)
-$C wait-text "创建空间" 15       # 轮询等文字出现(SPA渲染),超时返回TIMEOUT
-$C dump quicksight               # 读主内容区innerText(替代无权限的系统截图)——最可靠的"眼见为实"
-$C list quicksight               # 粗读当前区列表(基于main文本,精度待每区定制)
-$C view card                     # 视图切换 grid|list|table|card(自动映射各区文字/aria)
-$C filter mine                   # 显示范围 recent|mine|favorites|shared|all
-$C search "财务"                 # 区内搜索框(避开左栏全局搜索)——跨区命中各自搜索框
-$C sort "名称"                   # 按列排序(传列名);无参=点排序下拉
-$C page next                     # 分页 first|prev|next|last|<页码>
-$C tab "库"                      # 区内标签切换(库/我的应用程序/流库/触发器/待批准…)
-$C open "<资产名>"               # 打开列表项(contains 匹配)
-$C open-menu "<资产名>"          # 打开行级/溢出菜单(只展开不点项)
-$C help / user-menu / toggle-nav / open-chat / chat-search / more-menu / dismiss-banner  # 顶栏壳级只读入口
-# —— 网页版写命令层(建/删资产;⚠️ 生产资产,只在用户明确要求时跑) ——
-$C create-space "<名>"                    # 建空间:开对话框→填名(locator.fill)→提交(全自重试)
-$C delete-space "<名>" --confirm          # 删空间:定位行→更多操作→删除→确认框填中文"删除"(i18n bug,见下)→提交(--confirm 把关)
-# —— App(应用程序)写命令层:发布到 Applications 库,团队可访问(已真机验证) ——
-$C create-app "<描述>"                    # apps区顶部textarea填描述(locator.fill)→点aria-label='生成'→进 /apps/<id>/edit 编辑器建组件
-$C approve-prompts                        # 扫并自动点构建期弹出的授权/继续/预览框(轮询式,建App过程反复跑)
-$C app-edit "<修改指令>"                  # 对编辑器里的App提对话式修改(填'要求应用程序进行更改'框+回车)
-$C publish-app                            # 点'发布'→弹窗确认→读回 /apps/<id>/view/<name> 正式URL
-$C share-app "<alias>"                    # 打开共享框+填alias(⚠️候选选中/定权限/点共享需人工,见盲区)
+uv run python web_ensure.py ensure|status|doctor|login|restart
+C="uv run --with playwright python chrome_as.py"
+# 通用原语
+$C tabs | state quicksight | buttons quicksight | click quicksight "库" | fill quicksight "名称" "值"
+$C eval quicksight "<js>" | evalf quicksight <jsfile> | screenshot [路径]
+# 读(零副作用)
+$C goto spaces            # 13 区(`chrome_as.AREAS`):feed/mystuff/spaces/research/agents/apps/flows/analyses/dashboards/data/personal/shared/routines(支持中文别名);等区标题或表头渲染出来才返回
+                          # 2026-12 改版:mystuff → 资料库 library;agents / flows → 自定义 customize?tab=…
+$C wait-text "创建空间" 15 | dump quicksight | list quicksight
+$C view card | filter mine | search "财务" | sort "名称" | page next | tab "库"
+$C open "<资产名>" | open-menu "<资产名>"
+$C help | user-menu | toggle-nav | open-chat | chat-search | more-menu | dismiss-banner
+# 写(⚠️ 生产资产)
+$C create-space "<名>" | delete-space "<名>" --confirm
+$C create-app "<描述>"                 # 新开标签走「创建」会话,打印 app_id=…(沙盒实测 49s)
+$C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-app --app <id> | share-app "<alias>" --app <id>
+                                      # App 写命令一律 --app:按 id 精确找编辑会话,不再作用于「第一个标签」
 ```
 
-**网页版 11 区路由**(goto 目标)：`mystuff` 我的内容 · `spaces` 空间 · `research` 研究 · `agents` 聊天代理 · `apps` 应用程序 · `flows` 流程 · `analyses` 分析 · `dashboards` 控制面板 · `data` 数据 · `personal`/`shared` 文件夹。
+**playwright over CDP 四坑**:禁用 `b.new_page()`(报 `Browser context management is not supported`)→ 开新标签走 `PUT /json/new?<url>`,**用 `context.expect_page()` 接住新 page**(`app_editor.open_tab`)——按 URL 找回会撞重定向或命中同名旧标签,`time.sleep` 轮询 `pages` 则因阻塞事件循环永远等不到;复用 `b.contexts[0]` 里的 page;现代 JS 在 `evaluate` 里正常。
 
-**网页版写操作攻坚(必读)**：
-1. **删除确认 i18n bug（仍为真，不变）**：删除空间弹窗提示"请键入 **Delete**"(英文没本地化)，但**实际校验中文"删除"**——按英文提示打永远启用不了删除按钮。删除类确认一律用中文"删除"。
-2. **输入框写入**：CDP 下 playwright 原生 `locator.fill()` **实测直接写入 MUI 输入框**（"搜索空间"框已验证），这是当前唯一需要的写法。
-   > **AppleScript 时代（v1.x）的历史约束，CDP 迁移后已消除**：确认框是 MUI/VegaTextField，`nativeSetter`/`_valueTracker`/合成事件链**全部无效**(按钮不启用)；当年唯一解是**剪贴板粘贴**——`pbcopy` 写入确认词 → AppleScript 提标签到前台 → `input.click()`+`focus()` 抢系统焦点 → `Cmd+A`/退格/`Cmd+V`（见 legacy `_bring_front_and_type()`，已退役）。连带的"粘贴需放宽 delay(提前台 1.2s、聚焦后 1.0s)"调参也一并作废。
-3. **SPA 时序（仍为真）**：文本出现 ≠ 元素可交互(TR/按钮后挂载)。所有点击/行定位用**自重试轮询**(`_click_retry` / for 循环扫到为止)，不用固定 sleep。
-> CDP 下**不再强制把标签提到前台**，可后台静默驱动。若仍希望高危确认动作肉眼可见，主动调 `page.bring_to_front()` —— 这是**策略选择**，不再是技术限制。
+**写操作要点**:
+- **删除确认的 i18n bug**:删空间弹窗提示键入 **Delete**,实际校验中文 **「删除」**。
+- `locator.fill()` 直接写 MUI 输入框;但 **Space 共享框 `fill()` 不触发搜索**,必须 `press_sequentially()`。
+- **SPA 时序**:文本出现 ≠ 可交互,点击用自重试轮询。
 
-**发布 App 到 Applications 库(团队可访问)—— 必读结论(已真机验证)**：
-1. **桌面端 chat「生成」的 App 进不了库、团队访问不到**——桌面端(quick_ctl.py `ask`)里让 Quick「做个 App」只是会话内产物,无 Create/Publish Q App 权限。**要发布到库、可共享,只能走网页版通道(现为 CDP :9445)。** 完整闭环不变:`create-app` → 反复 `approve-prompts` → 建完 `publish-app` → `share-app`。
-2. **App 提交按钮是 `aria-label='生成'`(不是文字'生成')**;编辑器里改内容用 `app-edit`(输入框 placeholder 含'更改')。
-3. **描述必须强约束,否则跑偏**:描述太泛时 Quick 会自作主张把 App 做成「文档浏览器/markdown 阅读器」。要复刻某 HTML 门户就明说「严格以 Space 里的 `<file>.html` 为唯一样板 1:1 复刻,不要自己设计布局/搜索/KPI/下钻」——纠偏也用 `app-edit` 发这句。
-4. **构建期会多次弹授权框**(运行时集成注册等):跑 `approve-prompts` 自动点(允许/继续/预览);它是轮询式,建 App 的几分钟里反复跑几次。
-5. **⚠️ App 共享框的自动补全:v1.x 是盲区,CDP 下待验证**。与 Space 共享框不同,App 共享搜索框的候选,v1.x `share-app` 用 JS setter / 剪贴板粘贴 / 真键盘 keystroke **四种注入都不出候选**——但这四种手段**全是 AppleScript 时代的**;CDP 下 playwright 原生输入(`fill` / `type` / `press_sequentially`)**尚未复测**,既不能照抄"盲区"结论,也不得宣称已解决。保守流程不变:`share-app` 只做「打开共享框+填 alias」,**选中候选、定权限(查看器/共同所有者)、点'共享'先按需人工在浏览器完成**,跑完提示用户手点,加完用 `dump`/eval 读共享对象列表核实。⚠️ **不得为验证此点真共享任何 App**。
-6. **SVG 不能上传进 Space**(格式不支持,报错)。要让 App 内联 SVG:把 SVG 源码打包成 `.md`(每张一个 ```svg 代码块)上传,再让 App 读该 md 内联;或建 App 时把 SVG 源码随描述给到。
+## 🔴 内容流水线:大 HTML 门户 → Space → App(现行规程)
 
-**网页版能力审计（深度调研，多 agent 并行）**：11 区共 **122 个操作**（100 读 + 22 写）全部厘清。**结论：其余操作原理上都能被 CDP 的 click/fill/eval 驱动**——写操作与行级菜单只是 dump 未展开，非不可达。关于 apps「附加文件」触发的**原生系统文件选择器**：AppleScript 下确实不可达（当年判为"任何 JS 方案都碰不到"）；**CDP 下 playwright 有 `set_input_files` / `expect_file_chooser`，理论可行但本项目尚未复测 —— 标记为待验证，不要当已解决**。读命令层（上表）的语义与选择器沿用 v1.x 跨区真机验证结果；写命令层（create-*/generate-*/favorite/item-action）在 CDP 下待逐个真机验证（会建生产资产，需用户明确确认）。
+**App 编辑器读不到附件、也读不到 Space 文件**(它会说 `cannot faithfully reproduce it 1:1`)⇒ 内容只能**粘进对话框**,而粘的粒度决定成败:
 
-**踩坑固化（v1.x AppleScript 时代的约束，v2.0 CDP 迁移后已消除）**
+| 做法 | 结果 |
+|---|---|
+| 附件挂 669KB HTML 让它复刻 | ❌ 只建了空框架 |
+| 分 15 批、每批 ~33K 字符(多板块) | ❌ 被摘要成空壳,保真 **27%** |
+| **一条消息一个板块**(≤24K 字符) | ✅ 三个真实门户 **97–99.9%** |
 
-保留是因为它们解释了 v1.x 的代码为何长成那样，也是"底层选型如何反噬上层写法"的实例：
+**步骤**(每步的判据都在脚本里):
 
-| v1.x 约束 | 当年的原因 | v2.0 现状 |
-|---|---|---|
-| JS 绝不在 shell heredoc 里手拼 | shell/AppleScript/JS 三层转义地狱，`=>`、`...`、`<`、`\s`、中文引号任一层错位就 `syntax error` | ✅ 消除。`page.evaluate` 直传，参数走 playwright 序列化 |
-| 扫描/点击 JS 一律 ES5（`function(){}`/`for`/`getElementsByTagName`） | 箭头函数与 spread 过不了 AppleScript 词法层 | ✅ 消除。现代 JS 正常 |
-| 写输入框靠 `pbcopy` + 提标签到前台 + `Cmd+V` | MUI/Vega 反自动化挡掉 `nativeSetter`/`_valueTracker`/合成事件链 | ✅ 消除。`locator.fill()` 直接生效，写操作静默后台 |
-| 不能用系统截图验证 | 终端无「屏幕录制」权限，`screencapture` 报 "could not create image from display" | ✅ 消除。`screenshot` 命令走 CDP 原生截图 |
+1. **Space 上传素材**:`space_upload.py <space_id> <file>…` —— 一次一个、300s 轮询列表确认。替换同名文件先 `space_delete_files.py`。**SVG 不能传进 Space**。
+2. **建 App**:`chrome_as.py create-app "<强约束描述>"`(打印 `app_id=`)→ 必要时 `approve-prompts --app <id>`。描述太泛会被做成「markdown 阅读器」——明说「严格以 `<file>.html` 为唯一样板 1:1 复刻,不要自己设计布局」。
+3. **灌板块**:
+   - 每板块 ≤24K:`app_fill.py <app_id> <sections_dir> seed`(`_ORDER.txt` + `<id>.html`)。
+   - 有超长板块或图文分条:`app_feed_parts.py split` 按 `<h3>` 切 → 内容仓生成 `_ORDER.json` → `app_feed_parts.py check` → `feed`。
+   - 图单独喂:`app_feed_svgs.py`(组装时插入的 SVG 不在 section 文件里,不单独喂就是 0/N)。
+4. **发布**:`publish-app --app <id>`(新版在会话面板「<App> 的操作」菜单里;点**对话框内**的「发布」)。
+5. **补空壳**:`app_fill.py … topup` 读**已发布** `/view/`、只重发 <600 字符的板块并报重复 id。实测要多轮(27%→49%→…→97%)。**未发布就 topup 会把补好的当空壳重发。**
+6. **校验**:`make doctor APP=<id>`(只读,含重复/空壳/版本号/输入框);文本/结构读 `/view/`(`app_editor.read_view`,~12s);图形用 `verify_app_visual.py "/view/<App名>"`(数 `#111823` 像素占比)。交付门禁(标题/版本横幅/重复板块)住在内容仓。
+7. **门户改了**:`app_fill.py … replace --map map.json`(App 会自行重命名 section id,先读 `/view/` 拿真实 id)。
 
-> 唯一仍需注意的是 **SPA 时序**：文本出现 ≠ 元素可交互。playwright 的 locator API 自带等待，但注入式点击（`click`/`view`/`filter`）仍保留一层薄重试兜底懒加载。
+**灌入的硬事实**:
+- 🔴 **2026-12 Quick 大改版**(真机,沙盒 App 全流程已验证:建 49s → 追加 30–45s/条 → 发布 → 读页 12s → 体检 23 项):编辑 App 是**主聊天里的会话**;`/edit` 默认预览,点「编辑」后**同一标签跳到 `/start/chat?conversationId=…`**(`find_editor` 按 DOM 里的 app_id 认领);「版本 N」只在右侧**会话面板**里(关着就读不到,`read_base_version` 会点「在会话标签页中打开」卡片展开),发布后变成「版本 4 (已发布)」;发布 / 共享在面板「<App> 的操作」菜单。
+- 🔴 **Quick 会用选择题反问**(`fieldset` + `decision-option`,版本号不涨):`wait_settled` 连续 10s 看到**发送后新出现**的未答题就中止并打印题干与选项(实测 20s,原来白等 520s)—— 不替人选。新开编辑会话时 Quick 先发一道开场题,那道不算。
+- 🔴 **不要 `bring_to_front` 编辑器**:它把 Chrome 抢到系统前台,用户此刻的键入 / 听写会落进 Quick 输入框(真机 2 次,草稿保护拦住了)。编辑器原语全走 CDP 事件;只有 `read_view`(iframe 惰性挂载)和 `composer` 的最后一招才切前台。输入框里有不是本次要发的文字时 `send_change` **拒绝清空**并中止(`QUICK_CLEAR_DRAFT=1` 放行);发送前 60s 内读不到基准版本号**不发**(否则无法判定落地)。
+- **单条消息上限 ~24–30K 字符**:最大成功 23,755;32,515 连 900s 都不涨版本号。切分按 `<h3>` 边界,**绝不按字符硬切**(会切断表格)。
+- **追加 100% 可靠,改外壳不可靠**:61 条板块 + 6 条横幅一次成功;而 18 条改 H1/左栏/旧版本号的精确指令,版本号涨了、页面一字未变 ⇒ 版本号/标题这类信息放进**追加的横幅 section**,不要指望改外壳。
+- **「有则整块替换」会退化成追加** → 重复板块(实测 App 35 个 vs 本地 31 个)。replace 后必须查 dupIds。
+- **工具栏异常态**:版本/发布/共享三按钮同时消失 → `reload` + 等 26s 自愈,已落地内容不丢(`wait_settled` 已内置)。
+- 指令必须写「逐字、严禁摘要、表格保持 `<table>`、**限定语原样保留**」——限定语(待核实/旧口径/⚠️)丢了就是把存疑值说成实测值。
 
-## 被"剧本"调用做现场演示（分层：能力 vs 剧本）
+**读已发布 `/view/` 的四个坑**(`app_editor.read_view` 已固化):① 标签必须在前台(iframe 惰性挂载);② **先回应用列表页再进 `/apps/<id>/view`**(标签停在 `/view/<slug>` 时直接 goto 原地不动);③ 正文可能在 srcdoc frame,**也可能在顶层文档**——遍历全部 scope,不预设 `frames[2]`;④ frame 可能 +50s 才挂载,轮询而非固定等。**找文本用 frame 求值,找图形用像素,不要用滚动截图找板块、不要用 PNG 体积粗筛。**
 
-本 skill 是**通用能力（演员）**：驱动 Quick 点/填/读/等。**具体演示的剧本**（暗号编排 → 什么 prompt → 什么数据）住在各自的演示 repo，用 `subprocess` 调本 skill 的 `quick_ctl.py`/`chrome_as.py`。换场景 → 新剧本，复用同一个 skill。
+**SVG 要求**(Quick 能在 App 内**原生生成**动效 SVG——给足绘制规范 `.md` 放进 Space 即可,实测 4/4):必须写 `xmlns` + `viewBox`;底板色**写死 `#111823`**(用页面同色会融进背景,且是像素判据);不要让 App 替你诊断渲染问题,判定权在客观测量。
 
-- **剧本长什么样**：一个 `demo.py`，把若干暗号（如 `prep`/`open`/`r1`/`c1`/`app1`/`flow1`）
-  映射成一串 `quick_ctl.py` 调用，含半自动过弹窗、埋点、完成检测、离线备轨。
-  暗号+prompt+数据是"这一场"的策略，不该焊死在通用能力 skill 里（机制 vs 策略分层）。
-- **调用**：`QUICK_CTL=<本skill>/scripts/quick_ctl.py uv run --with playwright python <你的演示repo>/demo/demo.py <暗号>`
+## App / Space / Agent 的其余写操作
 
-**踩坑（生成 artifact 的等待判据，剧本作者必读）**：Quick 生成看板类 artifact 有**长静默期**（跑 Python 处理数据时 UI 不吐字），`_wait_idle` 的"文字稳定"会**提前误判完成**。要靠 `quick_ctl.py wait-done`（Stop 按钮消失）+ 固定缓冲。原则：**可靠 >> 快，宁可多等几十秒，不能提前说错话**。
+**App 共享**(CDP 下全自动,2026-07-28 验证):在 `/view/` 或 `/edit` 点「共享此应用程序」→ `fill quicksight "搜索姓名、别名或电子邮件" "<alias>"` → 等 5–7s,候选是 **dialog 内、文本为真实姓名的叶子节点**(不在 `[role=option]`——那里只有「版本 1/2/3」)→ 点它 → 点 dialog 内「共享」。alias 要先查准,别猜。
+
+**权限 / 共享能力矩阵**(2026-08-16 逐项实测):
+
+| 资产 | 角色 | 共享给「组」 | 账户级开放 | 改创建者 |
+|---|---|:---:|:---:|:---:|
+| Space | `Can view` / `Can manage` | ✅(候选在 dialog 外 `[role=option]`,显示 alias) | ❌ | ❌ |
+| App | 所有者 / **共同所有者** / 查看器 | ❌ 仅人 | ✅ 访问=`账户`(⚠️ 数据暴露决策,先问用户) | ❌ |
+| Chat agent | 行菜单 `共享` / `嵌入` | 未复验 | 未复验 | 未复验 |
+
+`Can manage` / `共同所有者` 运营上等价共管。App 内容烘焙进代码,账户级开放**不连带暴露 Space 素材**。
+
+**Space 文件删除**:行 `[aria-label="More actions"]` → `Delete` → 确认框点中文 **「删除」**(不需输入确认词)。菜单偶发不渲染,重试。
+
+**Chat agent 指令编辑**:`agents` 区 → 行内 `[aria-label="操作"]` → `编辑聊天座席` → 指令是 **TipTap/ProseMirror contenteditable**(`fill()` 无效):`click()` → `Meta+a` → `Backspace` → `keyboard.insert_text()`。行首 `1.` 会被吃成有序列表,编号用 `①②③`。
+- 🔴 **改已发布 agent**:点「更新预览」→ 等 40s → **`reload()` 复核字符数** → 才点「启动聊天座席」→ 再 reload 复核。构建未完就启动会**静默回退到已发布版本**。新建 agent 可连点;从 `/start/agents` 列表页直接点「空白」。
+- 🔴 **一个 Space 只放一个主体的资料**(「对照组」「参考」也不要放别家的):实测 Agent 会把 Space 里出现的另一家当成同一实体,并把对方的数据当答案——语气与正确答案无异。Agent 指令加**身份锚定**:唯一标识 + 「结果里的主体名对不上一律判未查到,并说明实际查到的是谁」+「严禁用其他主体的数据类比/补全」。
+
+**连接器返回 `auth_required`**(UI 却显示 `Connected`):① Settings → Capabilities → 该连接器 **`Sign in`**;② **重启 Quick 桌面端**(token 缓存在进程内)。逐工具权限在 `⋮` → `Manage permissions`:写操作**没有** Always allow 选项。
+
+## 📦 脚本清单(`scripts/`)
+
+| 脚本 | 用途 |
+|---|---|
+| `quick_ctl.py` | 桌面端全量驱动 |
+| `web_ensure.py` | 网页版 CDP Chrome 就绪层(ensure/status/doctor/login/restart) |
+| `chrome_as.py` | 网页版导航/读/建删空间/建发布共享 App |
+| `app_editor.py` | **App 编辑器共享原语**(版本号判据、可点判据、自动确认、等落地、读已发布页)——灌内容类脚本的唯一实现 |
+| `app_fill.py` | 板块灌进 App:`seed` / `topup` / `replace`;未全部确认时退出码 3 |
+| `app_feed_parts.py` | `split`(按 h3 切超长板块)/ `check`(校验 `_ORDER.json`)/ `feed`(图文分条灌) |
+| `app_feed_svgs.py` | SVG 逐张喂进 App |
+| `space_upload.py` / `space_delete_files.py` | Space 知识库文件增删 |
+| `verify_app_visual.py` | 逐屏截图 + `#111823` 像素判据 |
+| `verify_all.py` | 桌面端单会话跑遍所有能力出 PASS/FAIL |
+| `pipeline_doctor.py` | **网页通道 + 流水线只读体检**:CDP / 登录 / 13 区路由 / 已发布页 / 编辑器原语,JSON + 退出码。Quick 改版后先跑它 |
+| `map_screen.py` / `crawl_all.py` / `probe_settings.py` | 桌面端界面结构采集与探测 |
+
+判据的纯函数有单测(`tests/test_pipeline.py`)与变异登记表(`tests/mutations.ini`,每条还原一次真机缺陷,必须变红)。
+
+## 被剧本调用
+
+调用方式:剧本侧用 `subprocess` 调 `scripts/quick_ctl.py` / `chrome_as.py`,命令行参数即接口;退出码 0 成功 · 1 失败 · 2 参数错 · 3 Quick 反问需人工作答 · 4 入口已改版。
+
+> ⚠️ 本文件与仓库**不写真实客户名 / Space 名 / 同事姓名与 alias**,一律 `<Customer>` / `<Space>` / `<alias>` 占位。CI 对全历史跑 denylist(`.github/internal-terms.txt`)。
+
+版本演进 → `CHANGELOG.md`;后续计划 → `docs/ROADMAP.md`。
