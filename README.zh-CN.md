@@ -13,7 +13,7 @@
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 [![tests](https://img.shields.io/badge/tests-167%20(158%2B9%20real--machine)-brightgreen.svg)](./tests)
 [![mutations](https://img.shields.io/badge/mutations-24%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.4.0-232F3E.svg)](./CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.4.1-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
