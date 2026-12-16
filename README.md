@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-167%20(158%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![tests](https://img.shields.io/badge/tests-168%20(159%2B9%20real--machine)-brightgreen.svg)](./tests)
 [![mutations](https://img.shields.io/badge/mutations-24%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.4.1-232F3E.svg)](./CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.4.2-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
 
@@ -231,7 +231,7 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **167 tests** in total (158 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+Four layers, **168 tests** in total (159 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
 - **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
 - **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
@@ -248,7 +248,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **158 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| No-real-machine layer | `-m "not realmachine"` | **159 passed / 0 skipped** — any skip here means a guardrail was silenced |
 | Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 

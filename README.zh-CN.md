@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-167%20(158%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![tests](https://img.shields.io/badge/tests-168%20(159%2B9%20real--machine)-brightgreen.svg)](./tests)
 [![mutations](https://img.shields.io/badge/mutations-24%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.4.1-232F3E.svg)](./CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.4.2-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
@@ -227,7 +227,7 @@ make mutate                # 变异验证：每条登记的变异都必须让对
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **167 项**（158 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
+四层，共 **168 项**（159 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
 - **单元**（`test_unit.py`、`test_web_ensure.py`）：13 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
 - **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
@@ -244,7 +244,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **158 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 无真机层 | `-m "not realmachine"` | **159 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
 | 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 

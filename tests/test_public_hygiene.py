@@ -6,7 +6,6 @@
 """
 import os
 import re
-import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TERM_FILES = (".github/internal-terms.txt", ".github/internal-terms-head-only.txt")
@@ -26,16 +25,29 @@ def _patterns() -> list[re.Pattern]:
     return out
 
 
+SKIP_DIRS = {".git", ".venv", "__pycache__", ".ruff_cache", ".pytest_cache", ".omc", "node_modules", "build", "dist"}
+
+
 def _tracked_text():
-    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
-    for rel in files:
-        if not rel or rel in EXEMPT:
-            continue
-        try:
-            with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
-                yield rel, fh.read()
-        except (UnicodeDecodeError, FileNotFoundError):
-            continue   # 二进制 / 已从工作树删除的文件不扫
+    """仓库里的文本文件。直接遍历目录,不调 git:下载 zip 的人没有 .git,有些 CI 镜像里也没有 git。"""
+    for d, dirs, fs in os.walk(ROOT):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
+        for f in fs:
+            rel = os.path.relpath(os.path.join(d, f), ROOT).replace(os.sep, "/")
+            if rel in EXEMPT:
+                continue
+            try:
+                with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+                    yield rel, fh.read()
+            except UnicodeDecodeError:
+                continue   # 二进制文件不扫
+
+
+def test_scan_covers_the_repo():
+    # 列不出文件 = 下面两条扫描空转假绿
+    seen = {rel for rel, _ in _tracked_text()}
+    assert {"SKILL.md", "README.md", "scripts/quick_ctl.py", "tests/test_public_hygiene.py"} <= seen
+    assert not (set(EXEMPT) & seen)
 
 
 def test_denylists_load():
