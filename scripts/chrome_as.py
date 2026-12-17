@@ -39,6 +39,7 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   create-space <名>                建空间
   delete-space <名> --confirm      删空间(高危,需 --confirm)
   create-app <描述>                建 App(新开标签走「创建」会话,打印 app_id=…)
+  delete-app <完整名字> --confirm  删 App(高危,需 --confirm;只认完整名字,确认框点名回读)
   approve-prompts --app <id>       在该 App 的编辑会话里点构建期授权框
   app-edit "<修改指令>" --app <id>  对话式改 App(草稿保护 / 版本号判据 / 反问检测;退 0·3·1)
   publish-app --app <id>           发布 App 到库
@@ -705,6 +706,78 @@ def delete_space(name: str) -> None:
         _close(pw, b)
 
 
+_DEL_APP_RE = re.compile(r"永久删除[“\"](.+?)[”\"]")
+
+
+def app_delete_target(dialog_text: str) -> str | None:
+    """删除确认框点名的是哪个 App(纯函数,有单测)。
+
+    确认框原文(真机 2026-12-17):「将对所有人永久删除“QC Sandbox 2”且无法撤消。」——
+    名字在引号里,所以「QC Sandbox」不会误认「QC Sandbox 2」。子串判断会认错,必须整名相等。
+    """
+    m = _DEL_APP_RE.search(dialog_text or "")
+    return m.group(1) if m else None
+
+
+_JS_APP_ROW_TRIGGERS = "(n)=>[...document.querySelectorAll('button,[role=button]')].filter(b=>b.getBoundingClientRect().width>0&&(b.getAttribute('aria-label')||'')===n+' 的操作').length"
+
+
+def delete_app(name: str) -> None:
+    """高危:只删**完整名字**等于 name 的 App。--confirm 由 dispatcher 把关。
+
+    路径(真机 2026-12-17):应用程序区 → 行触发器「<名> 的操作」→「删除…」→ 确认框「取消 / 删除」(无输入框)。
+    三处回读:触发器恰好一个;确认框点名 == name;删后列表里该触发器消失。
+    """
+    pw, b, pg = _page("quicksight")
+    try:
+        pg.goto(WEB_BASE + "apps", wait_until="domcontentloaded")
+        print("→ goto apps")
+        n = 0
+        for _ in range(15):   # SPA 懒加载:列表文字先到,行按钮后挂
+            n = pg.evaluate(_JS_APP_ROW_TRIGGERS, name)
+            if n:
+                break
+            time.sleep(1)
+        if n != 1:
+            print(f"中止:名为「{name}」的 App 行触发器有 {n} 个(应为 1)"); sys.exit(1)
+        pg.evaluate("(n)=>[...document.querySelectorAll('button,[role=button]')].find(b=>b.getBoundingClientRect().width>0&&(b.getAttribute('aria-label')||'')===n+' 的操作').click()", name)
+        time.sleep(1)
+        if not _click_exact(pg, "删除…", tries=4):
+            print("中止:行菜单里没有「删除…」"); sys.exit(1)
+        target = None
+        for _ in range(8):
+            txt = pg.evaluate("()=>document.body.innerText")
+            target = app_delete_target(txt)
+            if target:
+                break
+            time.sleep(1)
+        print(f"confirm-dialog: {target!r}")
+        if target != name:
+            pg.keyboard.press("Escape")
+            print(f"中止:确认框点名的是 {target!r},不是 {name!r} —— 没点删除"); sys.exit(1)
+        clicked = pg.evaluate(
+            """(n) => {
+  const want = '永久删除“' + n + '”';
+  const bs = [...document.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width > 0 && b.innerText.trim() === '删除');
+  const hit = bs.filter(b => { for (let p = b, i = 0; p && i < 8; p = p.parentElement, i++) if ((p.innerText || '').includes(want)) return true; return false; });
+  if (hit.length !== 1) return false;
+  hit[0].click(); return true;
+}""", name)
+        if not clicked:
+            print("中止:确认框里的「删除」不唯一或不存在"); sys.exit(1)
+        print("final: DELETED")
+        time.sleep(3)
+        pg.goto(WEB_BASE + "apps", wait_until="domcontentloaded")
+        pg.wait_for_function(_JS_AREA_RENDERED, timeout=GOTO_RENDER_MS)
+        time.sleep(3)
+        left = pg.evaluate(_JS_APP_ROW_TRIGGERS, name)
+        print(f"verify: {'已删除' if left == 0 else '仍在'}")
+        if left:
+            sys.exit(1)
+    finally:
+        _close(pw, b)
+
+
 APP_ID_RE = re.compile(r"apps/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
 _UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 CREATE_WAIT_S = 300
@@ -1008,6 +1081,11 @@ def main() -> None:
             print("⚠️ 高危:删除空间需加 --confirm。用法: delete-space <名> --confirm", file=sys.stderr)
             sys.exit(2)
         delete_space(a[0])
+    elif c == "delete-app":
+        if "--confirm" not in a:   # delete-app 把关(变异 M31 的锚点)
+            print("⚠️ 高危:删除 App 需加 --confirm。用法: delete-app <完整名字> --confirm", file=sys.stderr)
+            sys.exit(2)
+        delete_app(a[0])
     elif c == "create-app":
         create_app(a[0])
     elif c == "approve-prompts":

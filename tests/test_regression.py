@@ -41,7 +41,7 @@ CHROME_AS_COMMANDS = [
     "search", "open", "open-menu", "dismiss-banner",
     "help", "user-menu", "toggle-nav", "open-chat", "chat-search", "more-menu",
     # 写命令层
-    "create-space", "delete-space", "create-app", "approve-prompts", "app-edit",
+    "create-space", "delete-space", "create-app", "delete-app", "approve-prompts", "app-edit",
     "publish-app", "share-app",
 ]
 
@@ -110,18 +110,23 @@ def test_chrome_as_command_in_dispatch(cmd):
         f"命令 {cmd!r} 从 chrome_as.py 的 dispatch 中消失 —— 破坏 CLI 契约"
 
 
-def test_chrome_as_delete_space_guarded():
-    """delete-space 必须真的被 --confirm 把关(不只是两个字符串各自存在)。"""
+@pytest.mark.parametrize("cmd", ["delete-space", "delete-app"])
+def test_chrome_as_delete_guarded(cmd):
+    """每条删除命令**自己的分支**里都要有 --confirm 把关(缺失即 sys.exit)。
+
+    旧判据只要全文件任意一个 if 同时含 --confirm 与 exit 就过 —— 新增 delete-app 却忘了把关时它照样绿。
+    """
     tree = ast.parse(_src("chrome_as.py"))
-    guarded = False
+    branch = None
     for node in ast.walk(tree):
-        # 找 if "--confirm" not in a: ... sys.exit(2)
-        if isinstance(node, ast.If):
-            seg = ast.dump(node)
-            if "--confirm" in seg and "exit" in seg:
-                guarded = True
-                break
-    assert guarded, "delete-space 的 --confirm 把关(缺失即 sys.exit)不见了"
+        if (isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+                and any(isinstance(x, ast.Constant) and x.value == cmd for x in node.test.comparators)):
+            branch = node
+            break
+    assert branch is not None, f"dispatch 里没有 {cmd} 分支"
+    guarded = any(isinstance(n, ast.If) and "--confirm" in ast.dump(n.test) and "exit" in ast.dump(n)
+                  for stmt in branch.body for n in ast.walk(stmt))
+    assert guarded, f"{cmd} 的 --confirm 把关(缺失即 sys.exit)不见了"
 
 
 def test_chrome_as_is_cdp_based():

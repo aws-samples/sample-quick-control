@@ -5,7 +5,7 @@
 | 通道 | 命令 | pass | moved(新版无入口,退 4) | fail | 未验 |
 |---|---|---|---|---|---|
 | desktop | 62 | 53 | 6 | 0 | 3 |
-| web | 35 | 32 | 1 | 0 | 2 |
+| web | 36 | 34 | 1 | 0 | 1 |
 
 档位:`read` 只读,自动探针随时可跑;`moved` 新版已无入口,自动探针验证它退 4;`roundtrip` 会改设置,探针改完回读再复原(run --tier roundtrip);`chat` 在一个探针对话里跑,最后删掉该对话;`asset` 在沙盒资产上跑(探针空间 / 沙盒 App),跑完复原或删除;`manual` 不可自动:要人工(系统选择器、选人)或会改真实数据,只能人工记账
 
@@ -85,8 +85,9 @@
 | `buttons` | read | pass | 2026-12-17 | web | auto:read |  |
 | `chat-search` | read | pass | 2026-12-17 | web | auto:read |  |
 | `click` | read | pass | 2026-12-17 | web | auto:read |  |
-| `create-app` | manual | — | — | — | — | 每跑一次多一个真实 App(库里已有两个沙盒) |
+| `create-app` | asset | pass | 2026-12-17 | web | auto:asset |  |
 | `create-space` | asset | pass | 2026-12-17 | web | auto:asset |  |
+| `delete-app` | asset | pass | 2026-12-17 | web | auto:asset |  |
 | `delete-space` | asset | pass | 2026-12-17 | web | auto:asset |  |
 | `dismiss-banner` | read | pass | 2026-12-17 | web | auto:read |  |
 | `dump` | read | pass | 2026-12-17 | web | auto:read |  |

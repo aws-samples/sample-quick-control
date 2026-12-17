@@ -105,6 +105,16 @@ def test_first_click_rejects_a_bare_string():
         assert all(isinstance(v, list) and all(len(x) > 1 for x in v) for v in m.values())
 
 
+def test_app_delete_target_needs_the_whole_name():
+    """确认框点名的 App 必须整名相等:「QC Sandbox」不能认成「QC Sandbox 2」(真机原文)。"""
+    import chrome_as as c
+    txt = "删除应用程序\n将对所有人永久删除“QC Sandbox 2”且无法撤消。\n取消\n删除"
+    assert c.app_delete_target(txt) == "QC Sandbox 2"
+    assert c.app_delete_target(txt) != "QC Sandbox"
+    assert c.app_delete_target("应用程序\nQC Sandbox\nQC Sandbox 2") is None   # 没弹确认框
+    assert c.app_delete_target("") is None
+
+
 def test_say_exits_nonzero_unless_clicked(capsys):
     import chrome_as as c
     c._say("x", "CLICKED:ok")

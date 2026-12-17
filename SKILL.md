@@ -112,7 +112,7 @@ $C view card | filter mine | search "财务" | sort "名称" | page next | tab "
 $C open "<资产名>" | open-menu "<资产名>"
 $C help | user-menu | toggle-nav | open-chat | chat-search | more-menu | dismiss-banner
 # 写(⚠️ 生产资产)
-$C create-space "<名>" | delete-space "<名>" --confirm
+$C create-space "<名>" | delete-space "<名>" --confirm | delete-app "<完整名字>" --confirm
 $C create-app "<描述>"                 # 新开标签走「创建」会话,打印 app_id=…(沙盒实测 49s)
 $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-app --app <id> | share-app "<alias>" --app <id>
                                       # App 写命令一律 --app:按 id 精确找编辑会话,不再作用于「第一个标签」

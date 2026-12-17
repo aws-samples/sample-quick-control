@@ -383,7 +383,19 @@
   "result": "pass",
   "how": "auto:read"
  },
+ "web:create-app": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
  "web:create-space": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:delete-app": {
   "date": "2026-12-17",
   "app": "web",
   "result": "pass",

@@ -5,7 +5,7 @@
   uv run python tools/cmd_coverage.py --strict           # 本机发版前:每条命令都在当前 Quick 版本上验过(pass 或 moved)
   uv run python tools/cmd_coverage.py run [--tier read,moved,roundtrip,chat,asset] [--only desktop:status]   # 真机跑并记账
       roundtrip 改设置后回读并复原(结束时 settings-show 必须与开始时相同);chat 建一个探针对话、跑完删掉;
-      asset 建删一个探针空间,设了 QC_SANDBOX_APP 时再对沙盒 App 小改 + 发布
+      asset 建删一个探针空间、一个探针 App,设了 QC_SANDBOX_APP 时再对沙盒 App 小改 + 发布
   uv run python tools/cmd_coverage.py record desktop:feed-done pass --note "…"           # 人工验证记账(不可自动的命令)
   uv run python tools/cmd_coverage.py report             # 重写 docs/coverage.md(--check 核对它与登记表一致)
 
@@ -148,7 +148,7 @@ SPEC: dict[str, dict[str, Spec]] = {
         "help": Spec(M, (S("help", rc=4),)),
         "create-space": Spec("asset"), "delete-space": Spec("asset"),
         "app-edit": Spec("asset"), "publish-app": Spec("asset"), "approve-prompts": Spec("asset"),
-        "create-app": Spec("manual", why="每跑一次多一个真实 App(库里已有两个沙盒)"),
+        "create-app": Spec("asset"), "delete-app": Spec("asset"),   # 建一个探针 App 随即删掉(2026-12-17 有了 delete-app)
         "share-app": Spec("manual", why="候选人要人工点选;共享给真人是对外动作"),
     },
 }
@@ -452,6 +452,13 @@ def run_asset(data: dict) -> int:
     q.step("create-space", "create-space", space, expect=re.escape(space))
     q.step("delete-space", "delete-space", space, rc=2)                      # 没 --confirm ⇒ 拒绝
     q.step("delete-space", "delete-space", space, "--confirm", expect="已删除")
+    # 探针 App:名字带时间戳,建完立刻按完整名字删(确认框点名回读)。删失败 ⇒ 记 fail,登记表里看得见,要人工清
+    probe_app = "QCPROBE-app-" + dt.datetime.now().strftime("%m%d%H%M")
+    q.step("create-app", "create-app",
+           f"创建一个名为「{probe_app}」的测试应用:单页,标题 {probe_app},只有一句话「probe」。"
+           "不要其他设计、不要导航、不要数据源、不要提问,直接生成。", expect=r"app_id=", timeout=420)
+    q.step("delete-app", "delete-app", probe_app, rc=2)                      # 没 --confirm ⇒ 拒绝
+    q.step("delete-app", "delete-app", probe_app, "--confirm", expect="已删除", timeout=120)
     app = os.environ.get("QC_SANDBOX_APP")
     if app:
         q.step("app-edit", "app-edit", f"把页面底部那行 probe 小字改成:probe {dt.date.today()}", "--app", app,

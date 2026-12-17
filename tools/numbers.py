@@ -31,6 +31,8 @@ TARGETS = {
         (r"`tests/mutations\.ini` registers \d+ mutations", "`tests/mutations.ini` registers {mutations} mutations"),
         (r"\*\*\d+ desktop commands\*\*", "**{desktop_cmds} desktop commands**"),
         (r"Command coverage: desktop \d+/\d+ · web \d+/\d+", "Command coverage: desktop {desktop_ok}/{desktop_cmds} · web {web_ok}/{web_cmds}"),
+        (r"Web CDP control, \*\*\d+ commands\*\*", "Web CDP control, **{web_cmds} commands**"),
+        (r"contract for all \d+ web commands", "contract for all {web_cmds} web commands"),
     ],
     ROOT / "README.zh-CN.md": BADGES + [
         (r"共 \*\*\d+ 项\*\*（\d+ 无真机 \+ \d+ 真机", "共 **{total} 项**（{offline} 无真机 + {real} 真机"),
@@ -39,6 +41,8 @@ TARGETS = {
         (r"`tests/mutations\.ini` \d+ 条变异", "`tests/mutations.ini` {mutations} 条变异"),
         (r"桌面端 \d+ 个命令", "桌面端 {desktop_cmds} 个命令"),
         (r"命令覆盖度:桌面端 \d+/\d+ · 网页 \d+/\d+", "命令覆盖度:桌面端 {desktop_ok}/{desktop_cmds} · 网页 {web_ok}/{web_cmds}"),
+        (r"网页版 CDP 控制，\*\*\d+ 个命令\*\*", "网页版 CDP 控制，**{web_cmds} 个命令**"),
+        (r"\d+ 个网页命令逐个契约护栏", "{web_cmds} 个网页命令逐个契约护栏"),
     ],
 }
 
