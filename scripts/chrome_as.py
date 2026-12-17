@@ -97,15 +97,15 @@ _VIEW_MAP = {
     "table": ["表格视图", "流列表表视图"],
     "card": ["卡片视图"],
 }
-_FILTER_MAP = {
-    "recent": "最近使用", "mine": "由我创建", "favorites": "收藏夹",
-    "shared": "与我共享", "all": "全部",
+_FILTER_MAP = {   # 新版(2026-12)空间 / 资料库的标签是英文,旧版中文保留作后备
+    "recent": ["最近使用", "Recent"], "mine": ["Owned by you", "由我创建"], "favorites": ["收藏夹", "Favorites"],
+    "shared": ["Shared with you", "与您共享", "与您共享的", "与我共享"], "all": ["全部", "All"],
 }
-_PAGE_MAP = {
-    "first": ["Go to first page", "First"],
-    "prev": ["Go to previous page", "Previous page", "Previous"],
-    "next": ["Go to next page", "Next page", "Next"],
-    "last": ["Go to last page", "Last"],
+_PAGE_MAP = {   # 新版分页按钮是中文 aria-label「转到…页」
+    "first": ["转到第一页", "Go to first page", "First"],
+    "prev": ["转到上一页", "Go to previous page", "Previous page", "Previous"],
+    "next": ["转到下一页", "Go to next page", "Next page", "Next"],
+    "last": ["转到最后一页", "Go to last page", "Last"],
 }
 
 CLICK_SEL = "button,[role=button],a[href],[role=tab],[role=menuitem],[role=menuitemcheckbox]"
@@ -235,18 +235,17 @@ def buttons(urlsub: str = "quicksight") -> None:
 
 
 def _click_on(pg, text: str) -> str:
-    """在页面上点含该文字(innerText 或 aria-label)的元素。返回契约格式字符串。"""
+    """点可见的、文字(innerText 或 aria-label)等于该文字的元素;没有完全相等的才退到「包含」。返回契约格式字符串。
+    只看可见元素:改版后折叠的导航里有同名隐藏按钮,旧实现会点到它们。"""
     return pg.evaluate(
         """(kw) => {
-  const ns = document.querySelectorAll('%s');
-  for (const e of ns) {
-    const lab = e.getAttribute('aria-label') || e.innerText || '';
-    if (lab.includes(kw)) {
-      e.click();
-      return 'CLICKED:' + lab.replace(/\\s+/g, ' ').trim().slice(0, 40);
-    }
-  }
-  return 'NOTFOUND:' + kw;
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const ns = [...document.querySelectorAll('%s')].filter(vis);
+  const lab = e => (e.getAttribute('aria-label') || e.innerText || '').replace(/\\s+/g, ' ').trim();
+  const hit = ns.find(e => lab(e) === kw) || ns.find(e => lab(e).includes(kw));
+  if (!hit) return 'NOTFOUND:' + kw;
+  hit.click();
+  return 'CLICKED:' + lab(hit).slice(0, 40);
 }""" % CLICK_SEL,
         text,
     )
@@ -338,6 +337,7 @@ def wait_text(text: str, timeout: float = 20) -> None:
                 return
             time.sleep(1)
         print(f"TIMEOUT: 未等到 {text}")
+        sys.exit(1)
     finally:
         _close(pw, b)
 
@@ -398,12 +398,7 @@ def _click_retry(pg, text: str, tries: int = 8) -> str:
 def view(mode: str) -> None:
     pw, b, pg = _page("quicksight")
     try:
-        for cand in _VIEW_MAP.get(mode, [mode]):
-            r = _click_on(pg, cand)
-            if r.startswith("CLICKED"):
-                print(f"view {mode}: {r}")
-                return
-        print(f"view {mode}: 未命中任何候选 {_VIEW_MAP.get(mode, [mode])}")
+        _say(f"view {mode}", _first_click(pg, _VIEW_MAP.get(mode, [mode])))
     finally:
         _close(pw, b)
 
@@ -411,7 +406,7 @@ def view(mode: str) -> None:
 def filter_area(scope: str) -> None:
     pw, b, pg = _page("quicksight")
     try:
-        print(f"filter {scope}: {_click_on(pg, _FILTER_MAP.get(scope, scope))}")
+        _say(f"filter {scope}", _first_click(pg, _FILTER_MAP.get(scope, [scope])))
     finally:
         _close(pw, b)
 
@@ -419,7 +414,7 @@ def filter_area(scope: str) -> None:
 def tab(name: str) -> None:
     pw, b, pg = _page("quicksight")
     try:
-        print(f"tab {name}: {_click_on(pg, name)}")
+        _say(f"tab {name}", _click_on(pg, name))
     finally:
         _close(pw, b)
 
@@ -428,14 +423,8 @@ def sort_area(col: str | None = None) -> None:
     pw, b, pg = _page("quicksight")
     try:
         if col:
-            print(f"sort {col}: {_click_on(pg, col)}")
-            return
-        for cand in ("排序", "Column actions", "Not sorted", "Clear sort"):
-            r = _click_on(pg, cand)
-            if r.startswith("CLICKED"):
-                print(f"sort: {r}")
-                return
-        print("sort: 未找到排序控件")
+            _say(f"sort {col}", _click_on(pg, col)); return
+        _say("sort", _first_click(pg, ["排序", "Column actions", "Not sorted", "Clear sort"]))
     finally:
         _close(pw, b)
 
@@ -444,14 +433,8 @@ def page(direction: str) -> None:
     pw, b, pg = _page("quicksight")
     try:
         if direction.isdigit():
-            print(f"page {direction}: {_click_on(pg, 'Go to page ' + direction)}")
-            return
-        for cand in _PAGE_MAP.get(direction, [direction]):
-            r = _click_on(pg, cand)
-            if r.startswith("CLICKED"):
-                print(f"page {direction}: {r}")
-                return
-        print(f"page {direction}: 未命中 {_PAGE_MAP.get(direction, [direction])}")
+            _say(f"page {direction}", _first_click(pg, [f"Page {direction}", f"Go to page {direction}"])); return
+        _say(f"page {direction}", _first_click(pg, _PAGE_MAP.get(direction, [direction])))
     finally:
         _close(pw, b)
 
@@ -487,34 +470,37 @@ def search_area(kw: str) -> None:
 def open_item(name: str) -> None:
     pw, b, pg = _page("quicksight")
     try:
-        print(f"open {name}: {_click_on(pg, name)}")
+        _say(f"open {name}", _first_click_retry(pg, [name]))
     finally:
         _close(pw, b)
 
 
 def open_menu(name: str) -> None:
+    """行级菜单:新版每行的触发器 aria-label 是「<名字> 的操作」。旧实现忽略名字,点的是页面上第一个「…操作」。"""
     pw, b, pg = _page("quicksight")
     try:
-        for cand in ("更多操作", "操作", "More actions", "更多选项", "⋮"):
-            r = _click_on(pg, cand)
-            if r.startswith("CLICKED"):
-                print(f"open-menu near {name}: {r}")
-                return
-        print(f"open-menu {name}: 未找到菜单触发器")
+        _say(f"open-menu {name}", _first_click_retry(pg, [f"{name} 的操作", f"{name} actions", f"Actions for {name}"]))
     finally:
         _close(pw, b)
 
 
-_SHELL_MAP = {
-    "help": "帮助", "user-menu": "用户下拉列表", "toggle-nav": "Toggle navigation",
-    "open-chat": "打开聊天", "chat-search": "搜索对话", "more-menu": "更多",
+_SHELL_MAP = {   # 2026-12 新版壳层(导航浮层里);help 新版已无 ⇒ shell_cmd 退 4
+    "help": ["帮助"], "user-menu": ["User menu"], "toggle-nav": ["Open navigation"],
+    "open-chat": ["新对话", "New chat"], "chat-search": ["搜索聊天", "搜索"], "more-menu": ["更多", "More"],
 }
 
 
 def shell_cmd(which: str) -> None:
+    """壳层按钮。新版(2026-12)导航默认折叠:新对话 / 搜索 / 更多 / 用户菜单都在「Open navigation」展开后的浮层里。"""
     pw, b, pg = _page("quicksight")
     try:
-        print(f"{which}: {_click_on(pg, _SHELL_MAP.get(which, which))}")
+        cands = _SHELL_MAP.get(which, [which])
+        if which == "help":
+            print("help:新版壳层没有「帮助」入口(不猜)", file=sys.stderr); sys.exit(4)
+        if which != "toggle-nav" and _first_click(pg, cands).startswith("NOTFOUND"):
+            _click_on(pg, "Open navigation"); time.sleep(1.0)
+            _say(which, _first_click(pg, cands)); return
+        _say(which, _first_click(pg, cands) if which != "toggle-nav" else _click_on(pg, "Open navigation"))
     finally:
         _close(pw, b)
 
@@ -522,7 +508,8 @@ def shell_cmd(which: str) -> None:
 def dismiss_banner() -> None:
     pw, b, pg = _page("quicksight")
     try:
-        print(f"dismiss-banner: {_click_on(pg, '关闭')}")
+        r = _first_click(pg, ["关闭", "Dismiss", "Close banner"])
+        print(f"dismiss-banner: {r}" if r.startswith("CLICKED") else "dismiss-banner: (没有可关的横幅)")
     finally:
         _close(pw, b)
 
@@ -573,11 +560,12 @@ def _click_exact(pg, label: str, tries: int = 6) -> bool:
     for _ in range(tries):
         ok = pg.evaluate(
             """(lab) => {
-  for (const e of document.querySelectorAll('button,[role=menuitem]')) {
+  // 打开的对话框里的按钮优先:页面上常有同名按钮(空间页的「创建」入口 vs 对话框里的「创建」提交,真机 2026-12-17)
+  const hits = [...document.querySelectorAll('button,[role=menuitem]')].filter(e => {
     const r = e.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && !e.disabled
-        && (e.innerText || '').replace(/\\s+/g, '') === lab) { e.click(); return true; }
-  }
+    return r.width > 0 && r.height > 0 && !e.disabled && (e.innerText || '').replace(/\\s+/g, '') === lab; });
+  const hit = hits.find(e => e.closest('[role=dialog],[role=alertdialog]')) || hits[0];
+  if (hit) { hit.click(); return true; }
   return false;
 }""",
             label,
@@ -594,17 +582,27 @@ def create_space(name: str) -> None:
         pg.goto(WEB_BASE + "spaces", wait_until="domcontentloaded")
         print("→ goto spaces")
         _wait_text_on(pg, "创建空间", 15)
-        print(f"open: {_click_retry(pg, '创建空间')}")
+        r = "NOTFOUND"
+        for _ in range(8):   # 新版(2026-12)入口按钮只写「创建」;SPA 懒加载,自重试
+            r = _first_click(pg, ["创建空间", "创建"])
+            if r.startswith("CLICKED"): break
+            time.sleep(1)
+        print(f"open: {r}")
         if not _wait_text_on(pg, "为空间命名", 8):
             time.sleep(2)
         ok = _fill_by(pg, "e => (e.getAttribute('aria-label')||e.placeholder||'').includes('命名')", name)
         print(f"fill: {'FILLED' if ok else 'NONAME'}")
         if not ok:
             print("中止:未找到命名框")
-            return
+            sys.exit(1)
         time.sleep(1)
-        print(f"submit: {'SUBMIT' if _click_exact(pg, '创建') else 'NOCREATE'}")
+        submitted = _click_exact(pg, '创建')
+        print(f"submit: {'SUBMIT' if submitted else 'NOCREATE'}")
+        if not submitted:
+            sys.exit(1)
         time.sleep(4)
+        if not _wait_text_on(pg, name, 10):   # 回读:新空间页 / 列表里出现这个名字
+            print(f"中止:提交后没看到空间 {name}"); sys.exit(1)
         print(
             "state: "
             + pg.evaluate("()=>(document.querySelector('h1')||{}).innerText||location.href")
@@ -625,7 +623,7 @@ def delete_space(name: str) -> None:
         print("→ goto spaces")
         if not _wait_text_on(pg, name, 15):
             print(f"中止:列表里没等到空间 {name}(不存在或未渲染)")
-            return
+            sys.exit(1)
         # 定位该空间行的"更多操作":SPA 文本先于按钮挂载,故自重试
         menu = "NOROW"
         for _ in range(10):
@@ -639,7 +637,7 @@ def delete_space(name: str) -> None:
   for (let node = target, up = 0; node && up < 6; node = node.parentElement, up++) {
     for (const bt of node.querySelectorAll ? node.querySelectorAll('button,[role=button]') : []) {
       const lab = bt.getAttribute('aria-label') || bt.innerText || '';
-      if (lab.includes('更多')) { bt.click(); return 'MENU'; }
+      if (lab === name + ' 的操作' || lab === '空间操作' || lab.includes('更多')) { bt.click(); return 'MENU'; }
     }
   }
   return 'NOMORE';
@@ -652,45 +650,48 @@ def delete_space(name: str) -> None:
         print(f"menu: {menu}")
         if menu != "MENU":
             print("中止:未定位到空间行(超时)")
-            return
+            sys.exit(1)
         time.sleep(1.5)
-        if not _click_exact(pg, "删除"):
+        if not any(_click_exact(pg, lab, tries=2) for lab in ("删除空间", "删除", "删除…")):   # 新版(2026-12)菜单项是「删除空间」
             print("delete-menu: NODEL")
             print("中止:菜单里没找到删除项")
-            return
+            sys.exit(1)
         print("delete-menu: DLGCLICK")
-        dlg = False
+        # 确认框两代:旧版要输入确认词(提示写 Delete,实际校验中文「删除」);新版(2026-12)只有「取消 / 删除」两个按钮
+        kind = None
         for _ in range(8):
-            if pg.evaluate(
-                "()=>{const d=document.querySelector('[role=dialog],[role=alertdialog]');"
-                "return !!(d&&d.querySelector('input'));}"
-            ):
-                dlg = True
+            kind = pg.evaluate(
+                "(n)=>{const d=[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].find(x=>x.getBoundingClientRect().width>0&&x.innerText.includes(n));"
+                "return d ? (d.querySelector('input') ? 'typed' : 'plain') : null;}", name)
+            if kind:
                 break
             time.sleep(1)
-        if not dlg:
-            print("中止:删除确认弹窗未出现")
-            return
-        # i18n bug:提示写 Delete,实际校验中文"删除"
-        _fill_by(pg, "e => e.closest('[role=dialog],[role=alertdialog]') !== null", "删除")
-        print("type-confirm: pasted")
-        enabled = False
-        for _ in range(6):
-            if pg.evaluate(
+        if not kind:
+            print("中止:删除确认弹窗未出现(或弹窗里没有这个空间名)")
+            sys.exit(1)
+        if kind == "typed":
+            _fill_by(pg, "e => e.closest('[role=dialog],[role=alertdialog]') !== null", "删除")
+            print("type-confirm: pasted")
+            enabled = False
+            for _ in range(6):
+                if pg.evaluate(
+                    "()=>{const d=document.querySelector('[role=dialog],[role=alertdialog]');"
+                    "if(!d)return false;const b=d.querySelector('[data-testid=delete-space-dialog-delete-button]');"
+                    "return !!(b&&!b.disabled);}"
+                ):
+                    enabled = True
+                    break
+                time.sleep(1)
+            if not enabled:
+                print("中止:确认后删除按钮仍禁用(确认词/粘贴失败)")
+                sys.exit(1)
+            pg.evaluate(
                 "()=>{const d=document.querySelector('[role=dialog],[role=alertdialog]');"
-                "if(!d)return false;const b=d.querySelector('[data-testid=delete-space-dialog-delete-button]');"
-                "return !!(b&&!b.disabled);}"
-            ):
-                enabled = True
-                break
-            time.sleep(1)
-        if not enabled:
-            print("中止:确认后删除按钮仍禁用(确认词/粘贴失败)")
-            return
-        pg.evaluate(
-            "()=>{const d=document.querySelector('[role=dialog],[role=alertdialog]');"
-            "d.querySelector('[data-testid=delete-space-dialog-delete-button]').click();}"
-        )
+                "d.querySelector('[data-testid=delete-space-dialog-delete-button]').click();}"
+            )
+        elif not _click_exact(pg, "删除", tries=3):   # 对话框里的按钮优先(见 _click_exact)
+            print("中止:确认框里没有可点的「删除」")
+            sys.exit(1)
         print("final: DELETED")
         time.sleep(4)
         pg.goto(WEB_BASE + "spaces", wait_until="domcontentloaded")
@@ -698,6 +699,8 @@ def delete_space(name: str) -> None:
         time.sleep(4)
         gone = name not in pg.evaluate("()=>document.body.innerText")
         print(f"verify: {'已删除' if gone else '仍在'}")
+        if not gone:
+            sys.exit(1)
     finally:
         _close(pw, b)
 
@@ -863,7 +866,16 @@ def publish_app(app_id: str) -> None:
                 break
             time.sleep(1)
         print(f"publish-2: {r}")
-        time.sleep(5)
+        if r != "CONFIRM":
+            sys.exit(1)
+        # 回读:「<App> 已发布」提示框出现才算发布成功;读完点「完成」关掉 —— 不关它会盖住下一次 app-edit 的输入框
+        done = False
+        for _ in range(15):
+            done = pg.evaluate("()=>[...document.querySelectorAll('[role=dialog],[role=alertdialog]')]"
+                               ".some(d=>(d.innerText||'').includes('已发布'))")
+            if done:
+                break
+            time.sleep(1)
         print(
             "URL: "
             + pg.evaluate(
@@ -872,6 +884,9 @@ def publish_app(app_id: str) -> None:
                 "const a=d.querySelector('a[href]');if(a)return a.href;}return location.href;}"
             )
         )
+        if not done:
+            print("publish-3: 15s 内没出现「已发布」提示框"); sys.exit(1)
+        print(f"publish-3: {'CLOSED' if _click_exact(pg, '完成', tries=3) else '已发布框没关上'}")
     finally:
         _close(pw, b)
 
@@ -903,6 +918,35 @@ def share_app(app_id: str, alias: str) -> None:
 
 
 # ───────────────────────── dispatch ─────────────────────────
+
+
+def _say(prefix: str, r: str) -> None:
+    """打印契约结果;不是 CLICKED 就退 1(真机 2026-12-17:NOTFOUND / 未命中 全部退 0,调用方无从判断)。"""
+    print(f"{prefix}: {r}")
+    if not r.startswith("CLICKED"):
+        sys.exit(1)
+
+def _first_click_retry(pg, cands, tries: int = 8) -> str:
+    """列表行的按钮比行文字晚挂载(真机 2026-12-17:goto 后立刻点「…的操作」NOTFOUND,1–3s 后才有)。"""
+    r = ""
+    for _ in range(tries):
+        r = _first_click(pg, cands)
+        if r.startswith("CLICKED"):
+            return r
+        time.sleep(1)
+    return r
+
+
+def _first_click(pg, cands) -> str:
+    # 必须是列表:传进字符串会被逐字迭代,单个汉字「创」就能点中「创建」(真机 2026-12-17 踩过)
+    if isinstance(cands, str) or not all(isinstance(c, str) and len(c) > 1 for c in cands):
+        raise TypeError(f"_first_click 需要多字候选的列表,收到 {cands!r}")
+    r = "NOTFOUND:" + " | ".join(cands)
+    for cand in cands:
+        r2 = _click_on(pg, cand)
+        if r2.startswith("CLICKED"):
+            return r2
+    return r
 
 def main() -> None:
     if len(sys.argv) < 2:

@@ -5,6 +5,38 @@
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-17
+
+**。**
+
+> 97 条命令逐条真机复核:覆盖度变成可核对的登记表,92 条在当前 Quick 版本上验过,其余 5 条写明为什么只能人工
+
+### Added
+- **`tools/cmd_coverage.py` + `tests/coverage.json` + `docs/coverage.md`**:两个 CLI 的命令清单用 AST 现算,与登记表多一条少一条都红;每条命令必须出现在帮助文字里;每条记最近一次真机验证的日期、Quick 版本、结果、方式。`run --tier read,moved,roundtrip,chat,asset` 真机跑并记账;`--strict` 要求每条在当前 Quick 版本上验过(人工档除外,单列原因)。登记表只存日期 / 版本 / 结果,**不存命令输出**,失败备注也只记子命令名与退出码。
+- 往返档会改设置:结束时 `settings-show` 必须与开始时逐项相同;对话档在一个探针对话里跑完 15 条命令后删掉它 —— 只删内容里确有探针标记的那个;资产档建删一个探针空间,并对沙盒 App 小改 + 发布。
+- `status` 增加 `chat_title`;`settings-show` 增加 `effort`(有了它 `set-effort` 才能自动复原);`make coverage` / `make coverage-strict`;README 的命令数与覆盖度由 `numbers.py` 现算。
+
+### Fixed —— 桌面端(新版界面上失效或「失败也退 0」)
+- `task-list` / `session-tabs` 崩溃、`msg-more` 菜单已无、`remove-folder` 入口未定位 ⇒ 统一退 4(不猜)。
+- `status` 的模型永远读成「Quick」;`wait-done` 超时仍退 0,且等启动不受总超时约束(`wait-done 10` 跑了 46s)。
+- `read` / `feed` / `agents` / `artifacts` / `connectors` / `list-folders` / `context-*` 打印整页 body(侧栏冒充正文)⇒ 只读 `<main>` 或消息气泡,并核对区名;`connectors` / `list-folders` 改读右侧「All data and apps」面板,读完关回去。面板里的「Delete knowledge graph」登记为永不点。
+- `list-chats` 被残留搜索词过滤;`search-chats` 只在已处于搜索态时能用;`open-chat` 子串乱匹配;`delete-chat` 子串匹配 + 不回读 ⇒ 只认完整标题、删后回读。
+- `regenerate` 点的是不存在的按钮 ⇒ 编辑最后一条用户消息原样 Rerun;`set-mode` 模式下拉已无 ⇒ 切 agent 并回读;`stop` 抢在 Stop 按钮出现前判「没在生成」。
+- `msg-*` 找不到也退 0;「Reply in thread」改在用户消息上;`add-folder` 指向已改名的菜单项;Local folders / Spaces 是对话框不是子菜单,且 Escape 关不掉(挡住后续命令)⇒ 点它自己的 Close 并回读;Web search 是就地开关。
+- `feed-done` 忽略关键词、永远点第一张卡 ⇒ 只点恰好一张含关键词的卡。
+- `context-memory` 没切到 Memories 标签;`settings-show` 偶发读到 null(单选组异步渲染)。
+
+### Fixed —— 网页端
+- 🔴 **`NOTFOUND` / 未命中 / `TIMEOUT` 一律退 0** ⇒ `_say` 统一退 1。
+- 🔴 候选表是字符串时被逐字迭代:`filter mine` 实际点了「创建」,`user-menu` 点了「浏览应用」(未建出任何资产)⇒ `_first_click` 只收多字候选列表,类型不对直接抛错。
+- `_click_on` 会点不可见元素、子串优先 ⇒ 只看可见元素,完全相等优先。
+- 壳层按钮(新对话 / 搜索 / 更多 / 用户菜单)都进了「Open navigation」浮层;`help` 已无 ⇒ 退 4;分页按钮改成中文 aria-label;`open-menu` 忽略名字、点的是页面上第一个「…的操作」。
+- `create-space` 入口改名、提交点到页面上的同名按钮(`_click_exact` 改为对话框内优先)、中止仍退 0;`delete-space` 行菜单、菜单项、确认框三处都换了样子。
+- `app-edit` 输入框提示又改了一次(「键入」→「输入」);`publish-app` 留下的「已发布」框盖住下一次 `app-edit` ⇒ 发布以该框出现为回读,随后点「完成」;编辑器解除遮挡时也认它。
+
+### 真机验证(2026-12-17,Quick 1.2.4760)
+桌面端 62 条:53 pass + 6 退 4 + 3 人工(`feed-done` 会改真实 feed、`run-routine` 会真实执行、`add-folder-dialog` 弹系统选择器)。网页 35 条:32 pass + 1 退 4 + 2 人工(`create-app` 每跑多一个真实 App、`share-app` 要人工选人)。往返档结束时设置与开始时逐项相同;探针对话与探针空间均已删除并回读。变异 29 条全红。
+
 ## [2.4.2] - 2026-12-16
 
 **下载 zip 也能跑通全部测试:卫生测试不再依赖 git。**

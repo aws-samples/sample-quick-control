@@ -150,7 +150,7 @@ def test_fill_msg_modes():
 
 # ---------- 输入框识别:新旧两版 placeholder 都认(2026-12 Quick 大改版) ----------
 
-@pytest.mark.parametrize("ph", ["要求应用程序进行更改", "提问或键入 @ 以提醒代理..."])
+@pytest.mark.parametrize("ph", ["要求应用程序进行更改", "提问或键入 @ 以提醒代理...", "提问或输入 @ 以提及智能代理..."])
 def test_composer_hint_accepts_old_and_new_ui(ph):
     assert ed.is_composer_hint(ph)
 

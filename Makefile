@@ -4,7 +4,7 @@ MUTATE ?= tools/mutate.py   # 自带的最小变异执行器(公开版)
 # 变异命令单独定义:UVT 里的 "ruff…" 双引号会截断外层 --cmd "…"(实测 /bin/sh 报 No such file)
 UVM = uv run --with pytest --with playwright
 
-.PHONY: check lint test numbers mutate doctor prepush
+.PHONY: coverage coverage-strict check lint test numbers mutate doctor prepush
 
 check: lint test numbers           ## 推前必跑:lint + 无真机测试 + README 数字核对
 
@@ -23,5 +23,11 @@ mutate:                            ## 变异验证:每条必须变红
 
 doctor:                            ## 网页通道只读真机体检;APP=<app_id> 时加查已发布页与编辑器
 	cd scripts && $(UVT) python pipeline_doctor.py $(if $(APP),--app $(APP),)
+
+coverage:                          ## 命令覆盖度:清单 / 帮助 / 登记表一致(CI 里由测试覆盖);要重跑真机见 tools/cmd_coverage.py
+	uv run python tools/cmd_coverage.py --check
+
+coverage-strict:                   ## 发版前本机跑:每条命令都在当前 Quick 版本上验过
+	uv run python tools/cmd_coverage.py --strict
 
 prepush: check mutate

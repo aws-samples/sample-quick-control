@@ -11,8 +11,8 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-168%20(159%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-24%20registered-orange.svg)](./tests/mutations.ini)
+[![tests](https://img.shields.io/badge/tests-184%20(175%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-29%20registered-orange.svg)](./tests/mutations.ini)
 [![version](https://img.shields.io/badge/version-2.4.2-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
@@ -70,6 +70,7 @@ The full path from nothing to a drivable web channel — including the **human g
 
 ## ✨ What it can do
 
+- ✅ **Command coverage: desktop 59/62 · web 33/35** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
 - 🖥️ **62 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
 - 🗣️ **Natural-language triggers**: Research deep dives, one-sentence app generation, scheduled Flows, chat agents
 - 🌐 **13 web areas**: Feed / Routines / Spaces / Dashboards / Research / Agents / Flows / Analyses … navigate, search, filter, sort, paginate, create, delete
@@ -231,14 +232,14 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **168 tests** in total (159 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+Four layers, **184 tests** in total (175 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
 - **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
 - **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
 - **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
 - **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 35 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-**Mutation testing**: `tests/mutations.ini` registers 24 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+**Mutation testing**: `tests/mutations.ini` registers 29 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
 
 > Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
@@ -248,7 +249,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **159 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| No-real-machine layer | `-m "not realmachine"` | **175 passed / 0 skipped** — any skip here means a guardrail was silenced |
 | Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 

@@ -29,12 +29,16 @@ TARGETS = {
         (r"\*\*\d+ passed / 0 skipped\*\*", "**{offline} passed / 0 skipped**"),
         (r"\*\*\d+ skipped / exit 0\*\*", "**{real} skipped / exit 0**"),
         (r"`tests/mutations\.ini` registers \d+ mutations", "`tests/mutations.ini` registers {mutations} mutations"),
+        (r"\*\*\d+ desktop commands\*\*", "**{desktop_cmds} desktop commands**"),
+        (r"Command coverage: desktop \d+/\d+ · web \d+/\d+", "Command coverage: desktop {desktop_ok}/{desktop_cmds} · web {web_ok}/{web_cmds}"),
     ],
     ROOT / "README.zh-CN.md": BADGES + [
         (r"共 \*\*\d+ 项\*\*（\d+ 无真机 \+ \d+ 真机", "共 **{total} 项**（{offline} 无真机 + {real} 真机"),
         (r"\*\*\d+ passed / 0 skipped\*\*", "**{offline} passed / 0 skipped**"),
         (r"\*\*\d+ skipped / exit 0\*\*", "**{real} skipped / exit 0**"),
         (r"`tests/mutations\.ini` \d+ 条变异", "`tests/mutations.ini` {mutations} 条变异"),
+        (r"桌面端 \d+ 个命令", "桌面端 {desktop_cmds} 个命令"),
+        (r"命令覆盖度:桌面端 \d+/\d+ · 网页 \d+/\d+", "命令覆盖度:桌面端 {desktop_ok}/{desktop_cmds} · 网页 {web_ok}/{web_cmds}"),
     ],
 }
 
@@ -56,7 +60,13 @@ def compute() -> dict[str, int]:
     real = collected("realmachine")
     cp = configparser.ConfigParser(interpolation=None)
     cp.read(ROOT / "tests" / "mutations.ini", encoding="utf-8")
-    return {"total": total, "real": real, "offline": total - real, "mutations": len(cp.sections())}
+    sys.path.insert(0, str(ROOT / "tools"))
+    import cmd_coverage as cov   # 命令数与覆盖度同源:tools/cmd_coverage.py(AST 现算 + tests/coverage.json)
+    sm = cov.summary(cov.load())
+    ok = {c: sm[c]["pass"] + sm[c]["moved"] for c in sm}
+    return {"total": total, "real": real, "offline": total - real, "mutations": len(cp.sections()),
+            "desktop_cmds": sm["desktop"]["total"], "web_cmds": sm["web"]["total"],
+            "desktop_ok": ok["desktop"], "web_ok": ok["web"]}
 
 
 def render(text: str, n: dict[str, int], rules: list[tuple[str, str]], name: str = "README") -> str:

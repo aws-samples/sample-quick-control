@@ -49,7 +49,7 @@ CONFIRM_RE = "^(" + "|".join(re.escape(x) for x in CONFIRM_LABELS) + ")$"
 # 一次回答 存在/可见/在视口内/没被遮挡。自己拼 x/y 边界漏过 x+w<=innerWidth(2026-08-18,11 条全超时)。
 # 输入框 placeholder 的识别词。2026-12 Quick 大改版:编辑 App 变成主聊天里的一个会话,
 # placeholder 从「要求应用程序进行更改」变成「提问或键入 @ 以提醒代理...」(真机实测)。新旧都认。
-COMPOSER_HINTS = ("更改", "提问或键入")
+COMPOSER_HINTS = ("更改", "提问或键入", "提问或输入")   # 2026-12-17 又改一次:「键入」→「输入」
 
 _JS_COMPOSER_HITTABLE = """(hints) => {
   const ta = [...document.querySelectorAll('textarea')].find(e =>
@@ -60,7 +60,7 @@ _JS_COMPOSER_HITTABLE = """(hints) => {
   return el === ta;
 }"""
 # 输入框不可点时按序尝试解除遮挡,每次只做一件事并返回做了什么(留痕)。全部是界面切换,不改 App 内容:
-#   ① 升级公告弹窗(「Quick 迎来重大升级」)挡在最上层 → 点它的「开始使用」
+#   ① 升级公告弹窗(「Quick 迎来重大升级」)挡在最上层 → 点它的「开始使用」;「已发布」提示框 → 点「完成」
 #   ② 新版 /edit 默认是预览模式,没有聊天面板 → 点工具栏「编辑」(只在编辑页 URL 上做,列表页每行都有同名按钮)
 #   ③ 旧版聊天面板收起 → 点「打开聊天」
 _JS_UNBLOCK_COMPOSER = """() => {
@@ -69,6 +69,11 @@ _JS_UNBLOCK_COMPOSER = """() => {
     if ((d.innerText || '').includes('迎来重大升级')) {
       const b = [...d.querySelectorAll('button')].find(x => label(x) === '开始使用');
       if (b) { b.click(); return '关闭升级公告'; }
+    }
+    // 上次 publish-app 留下的「<App> 已发布」框(真机 2026-12-17:它盖住输入框,app-edit 因此失败)
+    if ((d.innerText || '').includes('已发布')) {
+      const b = [...d.querySelectorAll('button')].find(x => label(x) === '完成');
+      if (b) { b.click(); return '关闭「已发布」提示框'; }
     }
   }
   const btns = [...document.querySelectorAll('button,[role=button]')];

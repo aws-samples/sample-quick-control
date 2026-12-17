@@ -68,9 +68,9 @@ def test_quick_ctl_read(quick_available):
 
 @pytest.mark.realmachine
 def test_quick_ctl_settings_show(quick_available):
-    """个性化入口还在:五个只读项都读得到(Quick 再改版时这条先红)。只读,不改任何设置。"""
+    """个性化入口还在:六个只读项都读得到(Quick 再改版时这条先红)。只读,不改任何设置。"""
     d = _run_json("quick_ctl.py", "settings-show", timeout=90)
-    assert set(d) == {"theme", "browser", "send_key", "response_pref_chars", "model"}
+    assert set(d) == {"theme", "browser", "send_key", "response_pref_chars", "model", "effort"}
     assert all(v is not None for v in d.values()), d
 
 

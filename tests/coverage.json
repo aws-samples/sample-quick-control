@@ -1,0 +1,554 @@
+{
+ "desktop:add-folder": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:add-space": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:agents": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:artifacts": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:attach": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:clear-all-data": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "desktop:clear-input": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:click": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:click-role": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:connectors": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:context-graph": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:context-memory": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:delete-chat": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:ensure": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:eval": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:export": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:feed": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:feed-sources": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:list-chats": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:list-folders": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:map": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:mission": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:msg-copy": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:msg-edit": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:msg-more": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "desktop:msg-react": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:msg-reply": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:nav": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:new-chat": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:open-chat": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:read": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:refresh-connections": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:refresh-graph": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:regenerate": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:remove-folder": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "desktop:routines": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:run-agent": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:screenshot": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:search-chats": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:send": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:session-tabs": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "desktop:set-browser": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:set-effort": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:set-feed-interval": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "desktop:set-mode": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:set-model": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:set-response-pref": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:set-send-key": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:set-theme": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:settings": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:settings-show": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:status": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:stop": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:task-list": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "desktop:toggle-feed-source": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:type": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "desktop:wait-done": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:wait-idle": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:web-search-toggle": {
+  "date": "2026-12-17",
+  "app": "1.2.4760",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
+ "web:app-edit": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:approve-prompts": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:buttons": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:chat-search": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:click": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:create-space": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:delete-space": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:dismiss-banner": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:dump": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:eval": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:evalf": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:fill": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:filter": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:find": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:goto": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:help": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "moved",
+  "how": "auto:moved"
+ },
+ "web:list": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:more-menu": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:open": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:open-chat": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:open-menu": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:page": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:publish-app": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:screenshot": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:search": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:sort": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:state": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:tab": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:tabs": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:toggle-nav": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:user-menu": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:view": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:wait-text": {
+  "date": "2026-12-17",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ }
+}

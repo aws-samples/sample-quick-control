@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""命令覆盖度登记表:每条命令最近一次在真机上验证的日期、Quick 版本、结果。
+
+  uv run python tools/cmd_coverage.py --check            # CI:命令清单 / 帮助文字 / 登记表三者一致(不碰真机)
+  uv run python tools/cmd_coverage.py --strict           # 本机发版前:每条命令都在当前 Quick 版本上验过(pass 或 moved)
+  uv run python tools/cmd_coverage.py run [--tier read,moved,roundtrip,chat,asset] [--only desktop:status]   # 真机跑并记账
+      roundtrip 改设置后回读并复原(结束时 settings-show 必须与开始时相同);chat 建一个探针对话、跑完删掉;
+      asset 建删一个探针空间,设了 QC_SANDBOX_APP 时再对沙盒 App 小改 + 发布
+  uv run python tools/cmd_coverage.py record desktop:feed-done pass --note "…"           # 人工验证记账(不可自动的命令)
+  uv run python tools/cmd_coverage.py report             # 重写 docs/coverage.md(--check 核对它与登记表一致)
+
+为什么(2026-12-17):被问「62 个命令是否都验过」时给不出逐条证据 —— 真机测试只有 9 项,其余散在 CHANGELOG。
+随后的逐条复核查出 20 多条在新版界面上失效或「失败也退 0」。⇒ 覆盖度必须是可核对的数据,不是印象。
+
+判据:
+- 命令清单从两个 CLI 的 main() 用 AST 现算;登记表(SPEC)多一条、少一条都报错 —— 加命令不登记就红。
+- 每条命令必须出现在它那个 CLI 的帮助文字里(旧帮助漏了 11 条)。
+- 登记表 tests/coverage.json 只存日期 / 版本 / 结果 / 方式 / 备注,**绝不存命令输出**(输出里有客户名与同事名)。
+- 「版本」= 桌面端 Amazon Quick.app 的版本号;网页版没有版本号,记 "web"。Quick 自动更新后 --strict 会把旧版本上的记录算作过期。
+"""
+from __future__ import annotations
+
+import ast
+import datetime as dt
+import json
+import os
+import plistlib
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LEDGER = os.path.join(ROOT, "tests", "coverage.json")
+REPORT = os.path.join(ROOT, "docs", "coverage.md")
+APP_PLIST = "/Applications/Amazon Quick.app/Contents/Info.plist"
+CLIS = {"desktop": "scripts/quick_ctl.py", "web": "scripts/chrome_as.py"}
+ALIASES = {"desktop": {"ask": "send"}}           # 同一实现的别名不单独登记
+RESULTS = ("pass", "moved", "fail")              # moved = 新版已无此入口,命令按约定退 4
+TIERS = {
+    "read": "只读,自动探针随时可跑",
+    "moved": "新版已无入口,自动探针验证它退 4",
+    "roundtrip": "会改设置,探针改完回读再复原(run --tier roundtrip)",
+    "chat": "在一个探针对话里跑,最后删掉该对话",
+    "asset": "在沙盒资产上跑(探针空间 / 沙盒 App),跑完复原或删除",
+    "manual": "不可自动:要人工(系统选择器、选人)或会改真实数据,只能人工记账",
+}
+
+
+@dataclass(frozen=True)
+class Step:
+    argv: tuple
+    rc: int = 0
+    expect: str | None = None      # stdout+stderr 必须匹配的正则(只用于判定,不记账)
+
+
+@dataclass(frozen=True)
+class Spec:
+    tier: str
+    steps: tuple = field(default_factory=tuple)   # 只有 read / moved 档在 run 里自动跑
+    why: str = ""                                 # manual 档必须写为什么不能自动
+
+
+def S(*argv, rc=0, expect=None):
+    return Step(tuple(argv), rc, expect)
+
+
+R, M = "read", "moved"
+SPEC: dict[str, dict[str, Spec]] = {
+    "desktop": {
+        "ensure": Spec(R, (S("ensure", expect=r"✓"),)),
+        "status": Spec(R, (S("status", expect=r'"connected": true'),)),
+        "screenshot": Spec(R, (S("screenshot", "/tmp/qc-cov.png", expect=r"✓ 截图"),)),
+        "map": Spec(R, (S("map", "/tmp/qc-cov-map.json", expect=r"→ /tmp/qc-cov-map.json"),)),
+        "read": Spec(R, (S("read"),)),
+        "list-chats": Spec(R, (S("list-chats"),)),
+        "search-chats": Spec(R, (S("search-chats", "a"),)),
+        "nav": Spec(R, tuple(S("nav", a, expect=r"✓ 导航") for a in
+                             ("Chat", "Feed", "Library", "Customize", "Routines", "Apps", "Spaces", "Mission control"))),
+        "settings": Spec(R, tuple(S("settings", a, expect=r"✓ Settings") for a in
+                                  ("Settings", "My context", "Capabilities", "My computer"))),
+        "feed": Spec(R, (S("feed", expect=r"^Feed"),)),
+        "agents": Spec(R, (S("agents", expect=r"^Customize"), S("agents", "--search", "Quick"))),
+        "mission": Spec(R, (S("mission"), S("mission", "--filter", "Needs input"))),
+        "routines": Spec(R, (S("routines"),)),
+        "connectors": Spec(R, (S("connectors", expect=r"connected|需 Sign in"),)),
+        "artifacts": Spec(R, (S("artifacts", expect=r"^Library"),)),
+        "list-folders": Spec(R, (S("list-folders"),)),
+        "context-graph": Spec(R, (S("context-graph", expect=r"Knowledge graph"),)),
+        "context-memory": Spec(R, (S("context-memory", expect=r"Memories"),)),
+        "feed-sources": Spec(R, (S("feed-sources", expect=r"(?m)^(on|off) "),)),
+        "settings-show": Spec(R, (S("settings-show", expect=r'"effort"'),)),
+        "eval": Spec(R, (S("eval", "1+1", expect=r"^2$"),)),
+        "wait-idle": Spec(R, (S("wait-idle", "5"),)),
+        "wait-done": Spec(R, (S("wait-done", "3", rc=1, expect=r"TIMEOUT"),)),   # 空闲时等不到「开始」⇒ 超时必须退 1
+        "click-role": Spec(R, (S("click-role", "Chat"),)),
+        "click": Spec(R, (S("click", "Chat"),)),
+        "refresh-connections": Spec(R, (S("refresh-connections", expect=r"✓"),)),
+        "task-list": Spec(M, (S("task-list", rc=4),)),
+        "session-tabs": Spec(M, (S("session-tabs", rc=4),)),
+        "msg-more": Spec(M, (S("msg-more", rc=4),)),
+        "remove-folder": Spec(M, (S("remove-folder", rc=4),)),
+        "set-feed-interval": Spec(M, (S("set-feed-interval", "1h", rc=4),)),
+        "clear-all-data": Spec(M, (S("clear-all-data", "--yes", rc=4),)),
+        # ↓ 改设置:往返 + 回读 + 复原
+        **{c: Spec("roundtrip") for c in ("set-model", "set-effort", "set-theme", "set-send-key", "set-browser",
+                                          "set-response-pref", "toggle-feed-source", "web-search-toggle", "set-mode",
+                                          "type", "clear-input", "refresh-graph")},
+        # ↓ 探针对话里跑,结束删对话
+        **{c: Spec("chat") for c in ("new-chat", "send", "stop", "regenerate", "open-chat", "delete-chat", "export",
+                                     "attach", "add-space", "add-folder", "run-agent", "msg-copy", "msg-react",
+                                     "msg-reply", "msg-edit")},
+        "feed-done": Spec("manual", why="会把一张真实的 feed 卡标记完成(不可撤销);只验了「找不到 / 多于一张就不点」"),
+        "run-routine": Spec("manual", why="真实执行例程(可能发邮件 / 写数据)"),
+        "add-folder-dialog": Spec("manual", why="弹出 macOS 系统文件夹选择器,要人工选"),
+    },
+    "web": {
+        **{c: Spec(R, steps) for c, steps in {
+            "tabs": (S("tabs", expect=r"quicksight"),),
+            "find": (S("find", "quicksight", expect=r"quicksight"),),
+            "state": (S("state", expect=r'"signedIn":true'),),
+            "buttons": (S("buttons", expect=r"共\d+个"),),
+            "screenshot": (S("screenshot", "/tmp/qcw-cov.png", expect=r"✓ 截图"),),
+            "goto": (S("goto", "spaces", expect=r"→ goto spaces"),),
+            "wait-text": (S("wait-text", "空间", "10", expect=r"^OK"), S("wait-text", "QCNOSUCHTEXT", "2", rc=1)),
+            "dump": (S("dump"),),
+            "list": (S("list", expect=r"共\d+行"),),
+            "filter": (S("goto", "spaces"), S("filter", "mine", expect=r"CLICKED"), S("filter", "all", expect=r"CLICKED")),
+            "search": (S("search", "QC", expect=r"SEARCH\["), S("search", "")),
+            "sort": (S("sort", expect=r"CLICKED"),),
+            "view": (S("goto", "apps"), S("view", "list", expect=r"CLICKED"), S("view", "grid", expect=r"CLICKED")),
+            "page": (S("goto", "apps"), S("page", "next", expect=r"CLICKED"), S("page", "first", expect=r"CLICKED")),
+            "tab": (S("tab", "QCNOSUCHTAB", rc=1),),
+            "open-menu": (S("goto", "apps"), S("open-menu", "QC Sandbox", expect=r"CLICKED:QC Sandbox 的操作"),
+                          S("goto", "apps")),
+            "open": (S("goto", "apps"), S("open", "QC Sandbox", expect=r"CLICKED")),
+            "dismiss-banner": (S("dismiss-banner"),),
+            "toggle-nav": (S("goto", "apps"), S("toggle-nav", expect=r"CLICKED")),
+            "open-chat": (S("goto", "apps"), S("open-chat", expect=r"CLICKED:新对话")),
+            "chat-search": (S("goto", "apps"), S("chat-search", expect=r"CLICKED")),
+            "more-menu": (S("goto", "apps"), S("more-menu", expect=r"CLICKED")),
+            "user-menu": (S("goto", "apps"), S("user-menu", expect=r"CLICKED:User menu"), S("goto", "apps")),
+            "eval": (S("eval", "quicksight", "1+1", expect=r"^2$"),),
+            "evalf": (S("evalf", "quicksight", "/tmp/qcw-cov.js", expect=r"^3$"),),
+            "click": (S("goto", "apps"), S("click", "quicksight", "列表视图", expect=r"CLICKED")),
+            "fill": (S("goto", "spaces"), S("fill", "quicksight", "搜索空间", "QC"), S("fill", "quicksight", "搜索空间", "")),
+        }.items()},
+        "help": Spec(M, (S("help", rc=4),)),
+        "create-space": Spec("asset"), "delete-space": Spec("asset"),
+        "app-edit": Spec("asset"), "publish-app": Spec("asset"), "approve-prompts": Spec("asset"),
+        "create-app": Spec("manual", why="每跑一次多一个真实 App(库里已有两个沙盒)"),
+        "share-app": Spec("manual", why="候选人要人工点选;共享给真人是对外动作"),
+    },
+}
+
+
+# ───────── 现算的命令清单与帮助文字 ─────────
+def cli_commands(path: str) -> list[str]:
+    tree = ast.parse(open(os.path.join(ROOT, path), encoding="utf-8").read())
+    out = []
+    for f in tree.body:
+        if isinstance(f, ast.FunctionDef) and f.name == "main":
+            for n in ast.walk(f):
+                if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name) and n.left.id == "c":
+                    r = n.comparators[0]
+                    if isinstance(r, ast.Constant):
+                        out.append(r.value)
+                    elif isinstance(r, ast.Tuple):
+                        out += [e.value for e in r.elts]
+    return out
+
+
+def cli_help(path: str) -> str:
+    return ast.get_docstring(ast.parse(open(os.path.join(ROOT, path), encoding="utf-8").read())) or ""
+
+
+def load() -> dict:
+    if not os.path.exists(LEDGER):
+        return {}
+    with open(LEDGER, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+_TOUCHED: set = set()   # 本进程记过账的键
+
+
+def save(data: dict) -> None:
+    """只把本进程记过的键合并进磁盘上的最新版本 —— 桌面与网页两条通道可以同时跑(2026-12-17 曾互相覆盖)。"""
+    disk = load()
+    disk.update({k: data[k] for k in _TOUCHED if k in data})
+    tmp = LEDGER + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(dict(sorted(disk.items())), fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    os.replace(tmp, LEDGER)
+
+
+def problems(data: dict) -> list[str]:
+    """--check 的全部判据(纯函数,供测试):清单 / 帮助 / 登记表三方一致。"""
+    bad = []
+    for cli, path in CLIS.items():
+        alias = ALIASES.get(cli, {})
+        cmds = {c for c in cli_commands(path) if c not in alias}
+        spec = set(SPEC[cli])
+        bad += [f"{cli}:{c} 在 CLI 里但未登记(SPEC)" for c in sorted(cmds - spec)]
+        bad += [f"{cli}:{c} 已登记但 CLI 里没有" for c in sorted(spec - cmds)]
+        helptext = cli_help(path)
+        bad += [f"{cli}:{c} 不在 {path} 的帮助文字里" for c in sorted(cmds)
+                if not re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", helptext)]
+        for c, sp in SPEC[cli].items():
+            if sp.tier not in TIERS:
+                bad.append(f"{cli}:{c} 档位 {sp.tier!r} 不合法")
+            if sp.tier in (R, M) and not sp.steps:
+                bad.append(f"{cli}:{c} 是 {sp.tier} 档却没有探针步骤")
+            if sp.tier == "manual" and not sp.why:
+                bad.append(f"{cli}:{c} 是 manual 档却没写为什么不能自动")
+    for key, rec in data.items():
+        cli, _, c = key.partition(":")
+        if c not in SPEC.get(cli, {}):
+            bad.append(f"登记表里有未知命令 {key}")
+        if rec.get("result") not in RESULTS:
+            bad.append(f"{key} 结果 {rec.get('result')!r} 不合法")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec.get("date", "")):
+            bad.append(f"{key} 日期不合法")
+    return bad
+
+
+def app_version() -> str | None:
+    try:
+        with open(APP_PLIST, "rb") as fh:
+            return plistlib.load(fh).get("CFBundleShortVersionString")
+    except OSError:
+        return None
+
+
+def stale(data: dict, version: str | None) -> list[str]:
+    """--strict:没验过、验了不过、或桌面端的记录不是当前 Quick 版本。"""
+    out = []
+    for cli in CLIS:
+        for c in SPEC[cli]:
+            rec = data.get(f"{cli}:{c}")
+            if rec is None and SPEC[cli][c].tier == "manual":
+                continue   # 人工档没记账不算过期(否则 --strict 永远红、被人跳过);report 里照样显示「未验」与原因
+            if rec is None:
+                out.append(f"{cli}:{c} 从未验证")
+            elif rec["result"] == "fail":
+                out.append(f"{cli}:{c} 上次验证失败({rec['date']})")
+            elif cli == "desktop" and version and rec.get("app") != version:
+                out.append(f"{cli}:{c} 在 {rec.get('app')} 上验的,当前是 {version}")
+    return out
+
+
+def summary(data: dict) -> dict:
+    out = {}
+    for cli in CLIS:
+        recs = [data.get(f"{cli}:{c}") for c in SPEC[cli]]
+        out[cli] = {"total": len(recs), **{r: sum(1 for x in recs if x and x["result"] == r) for r in RESULTS},
+                    "never": sum(1 for x in recs if x is None)}
+    return out
+
+
+def render_report(data: dict) -> str:
+    sm = summary(data)
+    lines = ["# 命令覆盖度", "",
+             "> 由 `tools/cmd_coverage.py report` 从 `tests/coverage.json` 生成,不要手改;`--check` 核对两者一致。", "",
+             "| 通道 | 命令 | pass | moved(新版无入口,退 4) | fail | 未验 |", "|---|---|---|---|---|---|"]
+    for cli, s in sm.items():
+        lines.append(f"| {cli} | {s['total']} | {s['pass']} | {s['moved']} | {s['fail']} | {s['never']} |")
+    lines += ["", "档位:" + ";".join(f"`{k}` {v}" for k, v in TIERS.items()), ""]
+    for cli in CLIS:
+        lines += [f"## {cli}", "", "| 命令 | 档位 | 结果 | 日期 | 版本 | 方式 | 备注 |", "|---|---|---|---|---|---|---|"]
+        for c in sorted(SPEC[cli]):
+            sp, rec = SPEC[cli][c], data.get(f"{cli}:{c}")
+            note = (rec or {}).get("note", "") or sp.why
+            if rec:
+                lines.append(f"| `{c}` | {sp.tier} | {rec['result']} | {rec['date']} | {rec.get('app', '')} | {rec.get('how', '')} | {note} |")
+            else:
+                lines.append(f"| `{c}` | {sp.tier} | — | — | — | — | {note} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+# ───────── 真机 ─────────
+def _run_cli(cli: str, argv: tuple, timeout: int = 240) -> tuple[int, str]:
+    cmd = ["uv", "run", "--with", "playwright", "python", os.path.join(ROOT, CLIS[cli]), *argv]
+    try:
+        p = subprocess.run(cmd, cwd=os.path.join(ROOT, "scripts"), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, ""
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def record(data: dict, key: str, result: str, how: str, note: str = "") -> None:
+    cli = key.partition(":")[0]
+    _TOUCHED.add(key)
+    data[key] = {"date": dt.date.today().isoformat(), "app": app_version() if cli == "desktop" else "web",
+                 "result": result, "how": how, **({"note": note} if note else {})}
+
+
+def run(data: dict, tiers: set, only: set | None) -> int:
+    with open("/tmp/qcw-cov.js", "w") as fh:
+        fh.write("1+2")
+    failed = 0
+    for cli in CLIS:
+        for c, sp in SPEC[cli].items():
+            key = f"{cli}:{c}"
+            if sp.tier not in tiers or (only and key not in only):
+                continue
+            ok, why = True, ""
+            for st in sp.steps:
+                rc, out = _run_cli(cli, st.argv)
+                if rc != st.rc or (st.expect and not re.search(st.expect, out.strip(), re.M)):
+                    ok, why = False, f"{st.argv[0]}: rc={rc}(应为 {st.rc})"   # 不记参数(见 Seq.step)
+                    break
+            result = ("moved" if sp.tier == M else "pass") if ok else "fail"
+            record(data, key, result, f"auto:{sp.tier}", "" if ok else why)
+            failed += not ok
+            print(f"  {'✓' if ok else '✗'} {key:32} {result}{'  ' + why if why else ''}", flush=True)
+            save(data)
+    return 1 if failed else 0
+
+
+# ───────── 会改东西的档:按顺序跑,基线现读,结束复原 / 清理 ─────────
+class Seq:
+    """一串步骤;每步记到某条命令名下。某条命令的任一步失败 ⇒ 该命令记 fail。"""
+
+    def __init__(self, cli: str, data: dict):
+        self.cli, self.data, self.bad, self.ran, self.n = cli, data, {}, [], {}
+
+    def step(self, cmd: str, *argv, rc: int = 0, expect: str | None = None, timeout: int = 300) -> str:
+        code, out = _run_cli(self.cli, argv, timeout)
+        self.n[cmd] = self.n.get(cmd, 0) + 1
+        ok = code == rc and (expect is None or re.search(expect, out.strip(), re.M))
+        if cmd not in self.ran:
+            self.ran.append(cmd)
+        if not ok and cmd not in self.bad:
+            # 只记子命令名与退出码:参数里可能是 agent 名 / 对话标题(可能含客户名),登记表是共享文件
+            self.bad[cmd] = f"第 {self.n[cmd]} 步({argv[0]}): rc={code}(应为 {rc})"
+        print(f"    {'·' if ok else '✗'} {cmd:20} {' '.join(argv)[:70]}", flush=True)
+        return out
+
+    def finish(self, tier: str) -> int:
+        for c in self.ran:
+            record(self.data, f"{self.cli}:{c}", "fail" if c in self.bad else "pass", f"auto:{tier}", self.bad.get(c, ""))
+        save(self.data)
+        for c in self.ran:
+            print(f"  {'✗' if c in self.bad else '✓'} {self.cli}:{c}  {self.bad.get(c, '')}")
+        return 1 if self.bad else 0
+
+
+def _json_tail(out: str) -> dict:
+    m = re.findall(r"^\{.*\}$", out, re.M)
+    return json.loads(m[-1]) if m else {}
+
+
+def run_roundtrip(data: dict) -> int:
+    q = Seq("desktop", data)
+    base = _json_tail(q.step("settings-show", "settings-show", expect=r'"theme"'))
+    if not base:
+        return q.finish("roundtrip")
+    def flip(cmd, key, a, b):
+        alt = a if base.get(key) != a else b
+        q.step(cmd, cmd, alt, expect="✓")
+        q.step(cmd, "settings-show", expect=rf'"{key}": "{re.escape(alt)}"')
+        q.step(cmd, cmd, base[key], expect="✓")
+    flip("set-theme", "theme", "Dark", "Light")
+    flip("set-browser", "browser", "Google Chrome", "System default")
+    flip("set-send-key", "send_key", "Cmd+Enter", "Enter")
+    flip("set-model", "model", "Balanced", "Smart")
+    if base.get("effort"):
+        flip("set-effort", "effort", "Medium", "High")
+    if base.get("response_pref_chars") == 0:          # 只有原来为空才能确定地复原
+        q.step("set-response-pref", "set-response-pref", "QCPROBE: reply concisely", expect="✓")
+        q.step("set-response-pref", "settings-show", expect=r'"response_pref_chars": [1-9]')
+        q.step("set-response-pref", "set-response-pref", "", expect="✓")
+    src = re.findall(r"^(on|off)\s+(.+)$", q.step("toggle-feed-source", "feed-sources"), re.M)
+    if src:
+        st, name = src[0]
+        q.step("toggle-feed-source", "toggle-feed-source", name, "off" if st == "on" else "on", expect="✓")
+        q.step("toggle-feed-source", "toggle-feed-source", name, st, expect="✓")
+        q.step("toggle-feed-source", "feed-sources", expect=rf"(?m)^{st}\s+{re.escape(name)}$")
+    q.step("web-search-toggle", "web-search-toggle", expect="✓")
+    q.step("web-search-toggle", "web-search-toggle", expect="✓")
+    opts = q.step("set-mode", "set-mode", "QCNOSUCHAGENT", rc=2)
+    others = [x.strip() for x in opts.split("可选:")[-1].split("|") if x.strip() and x.strip() != "Quick"]
+    if others:
+        q.step("set-mode", "set-mode", others[0], expect="✓ agent")
+        q.step("set-mode", "set-mode", "Quick", expect="✓ agent")
+    q.step("type", "type", "QCPROBE typing", expect="✓")
+    q.step("type", "eval", "()=>document.querySelector('textarea').value", expect="QCPROBE typing")
+    q.step("clear-input", "clear-input", expect="✓")
+    q.step("clear-input", "eval", "()=>document.querySelector('textarea').value", expect=r'^""$')
+    q.step("refresh-graph", "refresh-graph", expect="✓")
+    after = _json_tail(q.step("settings-show", "settings-show"))
+    if after != base:
+        q.bad["settings-show"] = f"结束时设置与开始时不同:{sorted(k for k in base if base[k] != after.get(k))}"
+    return q.finish("roundtrip")
+
+
+ESC = "()=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return 1}"
+
+
+def run_chat(data: dict) -> int:
+    """在一个新对话里跑全部对话类命令,最后删掉这个对话并回读它不在了。
+    探针对话靠 status 的 chat_title 认(Quick 自动起名,标题里不一定有探针标记);删之前先 read 确认内容里有探针标记。"""
+    q = Seq("desktop", data)
+    tag = "QCPROBE-" + dt.datetime.now().strftime("%m%d%H%M")
+    with open("/tmp/qcprobe.txt", "w") as fh:
+        fh.write("qc probe file\n")
+    title = None
+    try:
+        q.step("new-chat", "new-chat", expect="✓")
+        q.step("send", "send", f"{tag}: reply with exactly the two letters OK and nothing else", expect=r"OK")
+        title = _json_tail(q.step("send", "status")).get("chat_title")
+        q.step("read", "read", expect=tag)
+        q.step("msg-copy", "msg-copy", expect="✓")
+        q.step("msg-react", "msg-react", expect="✓"); q.step("msg-react", "eval", ESC)
+        q.step("msg-reply", "msg-reply", expect="✓"); q.step("msg-reply", "eval", ESC)
+        q.step("msg-edit", "msg-edit", expect="✓")
+        q.step("regenerate", "regenerate", expect="✓")
+        q.step("export", "export", expect="✓"); q.step("export", "eval", ESC)
+        q.step("attach", "attach", "/tmp/qcprobe.txt", expect="✓")
+        q.step("add-space", "add-space", expect="✓")
+        q.step("add-folder", "add-folder", expect="✓")
+        q.step("run-agent", "run-agent", "Quick", expect="✓"); q.step("run-agent", "clear-input")
+        q.step("stop", "send", f"{tag}: write a 600-word essay about rivers", "--no-wait", expect="✓")
+        q.step("stop", "stop", expect="✓ 已停止")
+        q.step("stop", "wait-idle", "30")
+        if title:
+            q.step("open-chat", "new-chat")
+            q.step("open-chat", "open-chat", title, expect="✓ 打开")
+        else:
+            q.bad["open-chat"] = "status 读不到探针对话的标题"
+    finally:
+        # 清理:只删内容里确有探针标记的那个对话
+        if title:
+            q.step("open-chat", "open-chat", title, expect="✓ 打开")
+            if tag in q.step("read", "read", "--full"):
+                q.step("delete-chat", "delete-chat", title, rc=1)                       # 没 --yes ⇒ 拒绝
+                q.step("delete-chat", "delete-chat", title, "--yes", expect="✓ 已删除")
+                if title in q.step("delete-chat", "list-chats").split("\n"):
+                    q.bad["delete-chat"] = "删除后 Recents 里还在"
+            else:
+                q.bad["delete-chat"] = "打开的对话里没有探针标记,不删(需人工清理)"
+    return q.finish("chat")
+
+
+def run_asset(data: dict) -> int:
+    """网页:探针空间建了就删;沙盒 App(QC_SANDBOX_APP)上做一次小改 + 发布。"""
+    q = Seq("web", data)
+    space = "QCPROBE-space-" + dt.datetime.now().strftime("%m%d%H%M")
+    q.step("create-space", "create-space", space, expect=re.escape(space))
+    q.step("delete-space", "delete-space", space, rc=2)                      # 没 --confirm ⇒ 拒绝
+    q.step("delete-space", "delete-space", space, "--confirm", expect="已删除")
+    app = os.environ.get("QC_SANDBOX_APP")
+    if app:
+        q.step("app-edit", "app-edit", f"把页面底部那行 probe 小字改成:probe {dt.date.today()}", "--app", app,
+               expect="✓ 版本", timeout=600)
+        q.step("approve-prompts", "approve-prompts", "--app", app)
+        q.step("publish-app", "publish-app", "--app", app, expect="CONFIRM")
+    else:
+        print("  (没设 QC_SANDBOX_APP —— 跳过 app-edit / approve-prompts / publish-app)")
+    return q.finish("asset")
+
+
+def main(argv: list[str]) -> int:
+    data = load()
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__); return 2
+    if argv[0] == "--check":
+        bad = problems(data)
+        if os.path.exists(REPORT) and open(REPORT, encoding="utf-8").read() != render_report(data):
+            bad.append("docs/coverage.md 与登记表不一致 —— 跑 tools/cmd_coverage.py report")
+        sm = summary(data)
+        print("coverage:", json.dumps(sm, ensure_ascii=False))
+        for b in bad:
+            print("  🔴", b)
+        return 1 if bad else 0
+    if argv[0] == "--strict":
+        st = stale(data, app_version())
+        for s in st:
+            print("  ⏳", s)
+        print(f"{'🔴' if st else '✓'} {len(st)} 条未在当前版本验过")
+        return 1 if st else 0
+    if argv[0] == "report":
+        with open(REPORT, "w", encoding="utf-8") as fh:
+            fh.write(render_report(data))
+        print(f"✓ 已写 {os.path.relpath(REPORT, ROOT)}"); return 0
+    if argv[0] == "record":
+        key, result = argv[1], argv[2]
+        note = argv[argv.index("--note") + 1] if "--note" in argv else ""
+        how = argv[argv.index("--how") + 1] if "--how" in argv else "manual"
+        cli, _, c = key.partition(":")
+        if c not in SPEC.get(cli, {}) or result not in RESULTS:
+            print(f"✗ 未知命令或结果:{key} {result}", file=sys.stderr); return 2
+        record(data, key, result, how, note); save(data); print(f"✓ {key} → {result}"); return 0
+    if argv[0] == "run":
+        tiers = set(argv[argv.index("--tier") + 1].split(",")) if "--tier" in argv else {R, M}
+        only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
+        rc = run(data, tiers & {R, M}, only) if tiers & {R, M} else 0
+        for t, fn in (("roundtrip", run_roundtrip), ("chat", run_chat), ("asset", run_asset)):
+            if t in tiers:
+                print(f"── {t}"); rc |= fn(data)
+        return rc
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

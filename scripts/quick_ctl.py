@@ -18,25 +18,25 @@
   read [--full]              读当前对话消息（--full 打印全部可见文字）
   stop                       停止正在生成（点 Stop）
   new-chat                   开新对话
-  regenerate                 重新生成上一条回复(New conversation/重试)
+  regenerate                 重新生成上一条回复(新版:编辑最后一条用户消息 → 原样 Rerun)
 
 ━━━ 历史/会话 ━━━
   list-chats                 列出左侧 Recents 历史对话
-  open-chat "<关键词>"       按标题打开历史对话
-  delete-chat "<关键词>"     删除指定历史对话（危险，需 --yes）
-  search-chats "<词>"        搜索对话
-  export                     导出当前对话
+  open-chat "<关键词>"       按标题打开历史对话(完整标题优先,否则唯一包含;有歧义退 2)
+  delete-chat "<完整标题>" --yes   删除历史对话(不可逆;只认完整标题,删后回读)
+  search-chats "<词>"        搜索对话,打印命中标题(结束时清掉搜索词)
+  export                     导出当前对话(列出可选格式)
 
 ━━━ 模型/参数 ━━━
   set-model <Fast|Balanced|Smart>   切换模型质量
   set-effort <Off|Low|Medium|High>  切换思考强度(模型菜单 → Thinking 子菜单;Med 仍可用)
-  set-mode <Quick|Agent|...>        切换左上模式下拉
+  set-mode "<agent 名>"            切换输入框左上的 agent(新版「Switch agent」;回读按钮文字)
 
 ━━━ 上下文/附件（+ 号菜单）━━━
   attach <文件路径>          上传本地文件
-  add-folder                 选择文件夹（触发系统选择器）
-  add-space                  打开 Spaces 选择
-  web-search-toggle          开/关 Web search 上下文
+  add-folder                 打开 Local folders 对话框,列出已授权的文件夹
+  add-space                  打开 Spaces 对话框,列出可选空间
+  web-search-toggle          开/关 Web search 上下文(回读勾选状态)
 
 ━━━ 导航 ━━━
   nav <Chat|Feed|Library|Customize|Routines|Apps|Spaces|Mission control>   (旧名 New chat/Activity feed/My stuff/Agents & skills 自动映射)
@@ -63,11 +63,27 @@
   routines [--search "<词>"]   左栏 Routines:列出例程
   run-routine "<例程名>" --yes  立即执行一次例程(⚠ 真实执行)
   connectors [--search "<词>"]   Capabilities：列出连接器
-  artifacts                  My stuff：列出生成的交付物
+  artifacts                  Library：列出生成的交付物
+  connectors / refresh-connections   右侧「All data and apps」面板的 CONNECTIONS(读后关面板)
+  list-folders               同一面板的 Local Folders
+  add-folder-dialog          同一面板的「Add to Local Folders」(弹系统选择器,需人工)
+  remove-folder              新版删除入口未定位 ⇒ 退 4(不猜,避免误删)
+  context-graph [--search 词] / context-memory / refresh-graph   My context 的 Knowledge graph / Memories 标签
+
+━━━ 消息操作(对当前对话最后一条消息;找不到退 1)━━━
+  msg-copy / msg-react       回复上的 Copy / Add reaction(回读表情面板)
+  msg-reply / msg-edit       用户消息上的 Reply in thread / Edit message(回读 Rerun 出现)
+  msg-more                   旧的 Agent actions 菜单新版已无 ⇒ 退 4
+
+━━━ 已退役(新版无入口,退 4)━━━
+  task-list / session-tabs   旧顶栏按钮
 
 ━━━ 逃生舱 ━━━
   eval "<js>"                页面内执行 JS 返回结果
-  wait-idle [超时秒]         等生成结束
+  wait-idle [超时秒]         等生成结束(看文字稳定)
+  wait-done [超时秒]         只看 Stop 按钮判完成;超时退 1
+
+覆盖度:每条命令最近一次真机验证见 docs/coverage.md(tools/cmd_coverage.py)
 
 环境变量: QUICK_CDP_PORT（默认 9333）
 """
@@ -262,9 +278,11 @@ MAPJS = r"""
 def status():
     pw,b,pg=_page()
     try:
-        lines=[l.strip() for l in _txt(pg).split("\n") if l.strip()]
-        print(json.dumps({"connected":True,"port":PORT,"url":pg.url[:75],
-            "model":next((l for l in lines if l in("Quick","Smart","Fast","Balanced")),"?")},ensure_ascii=False))
+        m = _model_button(pg)
+        model = (m.inner_text() or "").strip() if m.count() else None   # 只有聊天页有模型按钮;别处给 null,不猜
+        chat = next((h["title"] for h in _history(pg) if h["active"]), None)   # 当前对话的标题(新对话 Quick 会自动起名)
+        print(json.dumps({"connected": True, "port": PORT, "url": _href(pg)[:75], "model": model, "chat_title": chat},
+                         ensure_ascii=False))
     finally: b.close();pw.stop()
 
 def screenshot(path="/tmp/quick.png"):
@@ -316,7 +334,7 @@ def wait_done(timeout=300, start_grace=45):
     try:
         dl=time.time()+timeout
         started=False
-        ga=time.time()+start_grace
+        ga=min(time.time()+start_grace, dl)   # 等启动也受总超时约束(真机 2026-12-17:wait-done 10 跑了 46s)
         while time.time()<ga:
             # started 目前只作阶段A的记录,下游不读(阶段B 纯看 Stop 按钮消失计数)。
             # 保留赋值不动:是否该据此区分"从未开始生成"属行为变更,另案处理。
@@ -331,7 +349,7 @@ def wait_done(timeout=300, start_grace=45):
                 gone+=1
                 if gone>=5:   # Stop 连续消失 ≈10s,确认完成
                     print("DONE"); return
-        print("TIMEOUT")
+        print("TIMEOUT"); sys.exit(1)   # 超时必须与完成区分(真机 2026-12-17:曾打印 TIMEOUT 仍退 0)
     finally:
         b.close(); pw.stop()
 
@@ -360,18 +378,30 @@ def clear_input():
     finally: b.close();pw.stop()
 
 def read(full=False):
+    """只读对话气泡(.message);当前页没有气泡时退回 <main>。"""
     pw,b,pg=_page()
     try:
-        lines=[l for l in _txt(pg).split("\n") if l.strip()]
+        msgs = pg.locator(".message").all_inner_texts()
+        text = "\n".join(msgs) if msgs else _main_text(pg)
+        lines=[l for l in text.split("\n") if l.strip()]
         print("\n".join(lines if full else lines[-40:]))
     finally: b.close();pw.stop()
 
 def stop():
     pw,b,pg=_page()
     try:
-        for name in ("Stop","停止"):
-            if pg.get_by_role("button",name=name).count()>0: pg.get_by_role("button",name=name).first.click();print("✓ 已停止");return
-        print("(未发现进行中的生成)")
+        btn = pg.get_by_role("button", name=re.compile(r"^(Stop|Stop generating|停止)$"))
+        for _ in range(10):   # send --no-wait 之后 Stop 按钮要 1–3s 才出现(真机 2026-12-17 抢在它前面判了「没在生成」)
+            if btn.count(): break
+            time.sleep(0.5)
+        if not btn.count():
+            print("(未发现进行中的生成)"); return
+        _click(btn.first, "Stop")
+        for _ in range(10):
+            time.sleep(0.5)
+            if not _generating(pg):
+                print("✓ 已停止"); return
+        _fail("点了 Stop,10 轮后仍在生成")
     finally: b.close();pw.stop()
 
 def new_chat():
@@ -380,47 +410,86 @@ def new_chat():
     finally: b.close();pw.stop()
 
 def regenerate():
+    """新版没有「重新生成」按钮:编辑最后一条用户消息 → 原样点 Rerun(真机 2026-12-17)。已在编辑态就直接 Rerun。"""
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="New conversation").or_(pg.get_by_text("Retry",exact=False)).first.click()
-        print("✓ 已触发重新生成")
+        if not pg.locator(".message.assistant").count():
+            _fail("当前对话没有回复可重新生成")
+        rerun = pg.locator(".message.user").last.get_by_role("button", name="Rerun")
+        if not rerun.count():
+            if not _act_in(pg, ".message.user", "Edit message"):
+                _fail("最后一条用户消息上没有 Edit message")
+            time.sleep(0.6)
+        if not rerun.count():
+            _fail("进入编辑态后没有 Rerun 按钮")
+        _click(rerun.first, "Rerun"); time.sleep(2)
+        _wait_idle(pg, 0, 240)
+        if rerun.count():
+            _fail("点了 Rerun 仍停在编辑态")
+        print("✓ 已重新生成")
     finally: b.close();pw.stop()
 
 def list_chats():
     pw,b,pg=_page()
     try:
-        items=pg.evaluate("""()=>Array.from(document.querySelectorAll('[role=option]')).map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()).filter(Boolean)""")
+        _clear_chat_search(pg)
+        items = [h["title"] for h in _history(pg)]
         print("\n".join(dict.fromkeys(items)) if items else "(无历史对话)")
     finally: b.close();pw.stop()
 
 def open_chat(kw):
     pw,b,pg=_page()
-    try: pg.get_by_role("option",name=kw).first.or_(pg.get_by_text(kw,exact=False).first).click();time.sleep(0.8);print(f"✓ 打开『{kw}』")
+    try:
+        t = _pick_history(pg, kw, exact_only=False)
+        row = pg.locator("[data-automation-id=chat-history-item]").filter(has_text=t).first
+        _click(row, t); time.sleep(1.0)
+        if not any(h["active"] and h["title"] == t for h in _history(pg)):
+            _fail(f"点了『{t}』,但它没有成为当前对话")
+        print(f"✓ 打开『{t}』")
     finally: b.close();pw.stop()
 
 def delete_chat(kw, yes=False):
     if not yes: print("⚠ 删除对话不可逆，需加 --yes 确认",file=sys.stderr); sys.exit(1)
     pw,b,pg=_page()
     try:
-        row=pg.get_by_role("option",name=kw).first; row.hover()
-        pg.get_by_role("button",name="Delete").first.click(); time.sleep(0.4)
-        # 确认弹窗
-        for c in ("Delete","确认","Confirm"):
-            if pg.get_by_role("button",name=c).count()>0: pg.get_by_role("button",name=c).last.click();break
-        print(f"✓ 已删除『{kw}』")
+        t = _pick_history(pg, kw, exact_only=True)   # 不可逆 ⇒ 只认完整标题,不做包含匹配
+        row = pg.locator("[data-automation-id=chat-history-item]").filter(has_text=t).first
+        row.hover(); time.sleep(0.3)
+        _click(row.get_by_role("button", name="More", exact=True), "More"); time.sleep(0.5)
+        _click(pg.get_by_role("menuitem", name="Delete", exact=True).first, "Delete"); time.sleep(0.6)
+        dlg = pg.get_by_role("alertdialog").or_(pg.get_by_role("dialog")).last
+        if dlg.count():
+            _click(dlg.get_by_role("button", name=re.compile(r"^(Delete|确认|Confirm)$")).last, "确认删除"); time.sleep(1.0)
+        if t in [h["title"] for h in _history(pg)]:
+            _fail(f"『{t}』仍在 Recents 里")
+        print(f"✓ 已删除『{t}』")
     finally: b.close();pw.stop()
 
 def search_chats(q):
+    """搜索 Recents,打印命中的标题;结束时清掉搜索词(否则之后的 list-chats 只剩匹配项)。"""
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Search chats").first.click(); time.sleep(0.5)
-        pg.keyboard.type(q,delay=15); time.sleep(1)
-        print(_txt(pg)[:1500])
+        box = pg.get_by_role("textbox", name="Search chats")
+        if not box.count():   # 没在搜索时它是个按钮,点了才出输入框(真机 2026-12-17)
+            btn = _btn(pg, "Search chats")
+            if btn.count(): _click(btn, "Search chats"); time.sleep(0.6)
+        if not box.count():
+            _fail("没有「Search chats」输入框")
+        box.first.fill(q); time.sleep(1.5)
+        items = [h["title"] for h in _history(pg)]
+        print("\n".join(dict.fromkeys(items)) if items else "(无匹配)")
+        box.first.fill(""); time.sleep(0.4)
     finally: b.close();pw.stop()
 
 def export():
     pw,b,pg=_page()
-    try: pg.get_by_role("button",name="Export conversation").first.click();time.sleep(0.5);print("✓ 已触发导出")
+    try:
+        btn = _btn(pg, "Export conversation")
+        if not btn.count():
+            _fail("当前页没有 Export conversation(先 open-chat 打开一个对话)")
+        _click(btn, "Export conversation"); time.sleep(0.8)
+        menu = [x.strip() for x in pg.locator("[role=menuitem]").all_inner_texts() if x.strip()]
+        print("✓ 已触发导出" + (f";可选格式:{' | '.join(menu)}" if menu else ""))
     finally: b.close();pw.stop()
 
 def _open_menu_pick(pg, opener_text, item_text):
@@ -462,6 +531,17 @@ def set_model(name):
         print(f"✓ 模型 → {name}")
     finally: b.close();pw.stop()
 
+def _current_effort(pg):
+    """模型菜单 → Thinking 子菜单里勾着的那一档;当前模型没有 Thinking 档位 ⇒ None。看完关菜单。"""
+    _open_model_menu(pg)
+    th = pg.get_by_role("menuitem", name=re.compile(r"^Thinking(\s|$)")).first
+    if not th.count():
+        pg.keyboard.press("Escape"); return None
+    _click(th, "Thinking"); time.sleep(0.6)
+    cur = next((e for e in EFFORTS if pg.get_by_role("menuitemcheckbox", name=choice_name_re(e)).first.get_attribute("aria-checked") == "true"), None)
+    pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); time.sleep(0.3)
+    return cur
+
 def set_effort(level):
     level = need_choice(EFFORT_ALIAS.get(level.strip().lower(), level), EFFORTS, "思考强度")
     pw,b,pg=_page()
@@ -486,27 +566,85 @@ def set_effort(level):
     finally: b.close();pw.stop()
 
 def set_mode(name):
+    """新版没有「模式」下拉:输入框左上的按钮是 agent 切换器(Switch agent)。按名字切 agent,回读按钮文字。"""
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Quick",exact=True).first.click(); time.sleep(0.5)
-        pg.get_by_text(name,exact=False).first.click(); print(f"✓ 模式 → {name}")
+        _nav(pg, "Chat")
+        if pg.get_by_role("dialog", name="Switch agent").count():   # 上一条命令留下的对话框先关掉
+            pg.keyboard.press("Escape"); time.sleep(0.5)
+        opener = _agent_opener(pg)
+        if (opener.inner_text() or "").strip() == name:
+            print(f"✓ agent 已是 {name}"); return
+        _click(opener, "Switch agent"); time.sleep(0.8)
+        dlg = pg.get_by_role("dialog", name="Switch agent")
+        if not dlg.count():
+            _fail("没打开 Switch agent 对话框")
+        opts = dlg.get_by_role("option")
+        names = [agent_label_name(opts.nth(i).get_attribute("aria-label")) for i in range(opts.count())]
+        if name not in names:
+            pg.keyboard.press("Escape"); _fail(f"没有名为『{name}』的 agent;可选:{' | '.join(dict.fromkeys(names))[:300]}", 2)
+        _click(opts.nth(names.index(name)), name)
     finally: b.close();pw.stop()
+    # 回读用新连接 + 轮询:真机 2026-12-17 连跑时偶发 TargetClosedError(切 agent 后旧连接上的页面对象失效),
+    # 单次立即读也会读到切换前的字
+    now = ""
+    for _ in range(6):
+        time.sleep(0.5)
+        pw,b,pg=_page()
+        try: now = (_agent_opener(pg).inner_text() or "").strip()
+        finally: b.close();pw.stop()
+        if now == name: break
+    if now != name:
+        _fail(f"选了 {name},按钮显示 {now!r}")
+    print(f"✓ agent → {name}")
 
 def attach(path):
     path=os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path):
+        _fail(f"文件不存在:{path}", 2)
     pw,b,pg=_page()
     try:
         with pg.expect_file_chooser(timeout=8000) as fc:
-            pg.get_by_role("button",name="Add context").first.click(); time.sleep(0.3)
-            pg.get_by_text("Upload files",exact=False).first.click()
-        fc.value.set_files(path); time.sleep(0.5); print(f"✓ 已上传 {path}")
+            _click(_btn(pg, "Add context"), "Add context"); time.sleep(0.4)
+            _click(pg.get_by_role("menuitem", name="Upload files").first, "Upload files")
+        fc.value.set_files(path); time.sleep(1.5)
+        if os.path.basename(path) not in _main_text(pg):
+            _fail(f"已选文件,但输入框旁没出现 {os.path.basename(path)}")
+        print(f"✓ 已上传 {path}")
     finally: b.close();pw.stop()
 
 def add_context_item(item):
+    """Add context 菜单(真机 2026-12-17):Web search / Smart approvals 是就地开关,菜单不关,回读 aria-checked;
+    Local folders / Spaces 点了弹出对话框(不是子菜单),列出对话框内容后关掉。"""
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="Add context").first.click(); time.sleep(0.4)
-        pg.get_by_text(item,exact=False).first.click(); print(f"✓ Add context → {item}")
+        _nav(pg, "Chat")
+        _click(_btn(pg, "Add context"), "Add context"); time.sleep(0.5)
+        chk = pg.get_by_role("menuitemcheckbox", name=item)
+        if chk.count():
+            was = chk.first.get_attribute("aria-checked") == "true"
+            _click(chk.first, item); time.sleep(0.6)
+            now = chk.first.get_attribute("aria-checked") == "true" if chk.count() else was
+            pg.keyboard.press("Escape")
+            if now == was:
+                _fail(f"{item} 点了没变(仍是 {'on' if now else 'off'})")
+            print(f"✓ {item} → {'on' if now else 'off'}"); return
+        it = pg.get_by_role("menuitem", name=re.compile(rf"^{re.escape(item)}(\s|$)"))
+        if not it.count():
+            pg.keyboard.press("Escape"); _moved(f"Add context → {item}")
+        _click(it.first, item); time.sleep(1.2)
+        dlg = pg.get_by_role("dialog").filter(has_text=item)
+        if not dlg.count():
+            _fail(f"点了 {item},没弹出对话框")
+        rows = [x.strip() for x in dlg.last.inner_text().split("\n") if x.strip()]
+        # Escape 关不掉这个对话框(真机 2026-12-17:它一直开着,挡住后面的 run-agent / send)⇒ 点它自己的 Close 并回读
+        close = dlg.last.get_by_role("button", name="Close", exact=True)
+        if close.count(): _click(close.first, "Close")
+        else: pg.keyboard.press("Escape")
+        time.sleep(0.6)
+        if pg.get_by_role("dialog").filter(has_text=item).count():
+            _fail(f"{item} 对话框关不掉")
+        print(f"✓ Add context → {item}:" + " | ".join(rows[:12]))
     finally: b.close();pw.stop()
 
 def nav(label):
@@ -547,21 +685,30 @@ def click_role(label):
 def feed(ask=None):
     pw,b,pg=_page()
     try:
-        _nav(pg, "Feed")
+        t = _area_text(pg, "Feed")
         if ask:
-            pg.get_by_role("button",name="Ask Quick about your feed").first.click(); time.sleep(0.5)
+            btn = _btn(pg, "Ask Quick about your feed", exact=False)
+            if not btn.count():
+                _moved("Feed → Ask Quick about your feed")
+            _click(btn, "Ask feed"); time.sleep(0.5)
             box=_inp(pg); box.click(); box.type(ask,delay=8); box.press("Enter")
             print(_wait_idle(pg,len(_txt(pg)))[-800:])
         else:
-            print(_txt(pg)[:1500])
+            print(t[:1500])
     finally: b.close();pw.stop()
 
 def feed_done(kw):
+    """把**含 kw 的那一张** feed 卡标记完成(旧实现忽略 kw,永远点第一张)。没有 / 多于一张 ⇒ 不点。"""
     pw,b,pg=_page()
     try:
-        _nav(pg, "Feed")
-        # 找到含 kw 的条目附近的 Mark as done
-        pg.get_by_role("button",name="Mark as done").first.click(); print("✓ 标记完成(第一条)")
+        _area_text(pg, "Feed")
+        cards = pg.locator("*:has(> * [data-automation-id=feed-card-mark-done]), *:has(> [data-automation-id=feed-card-mark-done])")
+        hits = [i for i in range(cards.count()) if kw.lower() in (cards.nth(i).inner_text() or "").lower()]
+        if len(hits) != 1:
+            _fail(f"含『{kw}』的 feed 卡有 {len(hits)} 张(应为 1)", 2 if hits else 1)
+        card = cards.nth(hits[0])
+        _click(card.locator("[data-automation-id=feed-card-mark-done]").first, "Mark as done"); time.sleep(1.0)
+        print(f"✓ 已标记完成:{_first_line(card.inner_text() if card.count() else kw)[:60]}")
     finally: b.close();pw.stop()
 
 def agents(search=None):
@@ -572,16 +719,23 @@ def agents(search=None):
             _nav(pg, "Chat"); _click(_btn(pg, "Quick"), "agent picker"); time.sleep(0.8)
             pg.get_by_placeholder("Search agents", exact=False).first.fill(search); time.sleep(1.2)
             print(pg.get_by_role("dialog").filter(has=pg.get_by_placeholder("Search agents", exact=False)).first.inner_text()[:1500])
+            pg.keyboard.press("Escape")
         else:
-            _nav(pg, "Agents & skills"); print(_txt(pg)[:1500])
+            _area_text(pg, "Customize")
+            if not _click_text(pg, "Agents", scope="Discover"):
+                _moved("Customize → Agents 标签")
+            time.sleep(1.2); print(_main_text(pg)[:1500])
     finally: b.close();pw.stop()
 
 def run_agent(name):
     pw,b,pg=_page()
     try:
-        pg.get_by_role("button",name="New chat").first.click(); time.sleep(0.5)
-        box=_inp(pg); box.click(); box.type("@"+name,delay=25); time.sleep(1)
-        pg.keyboard.press("Enter")  # 选中第一个匹配
+        _nav(pg, "Chat")
+        box=_inp(pg); box.click(); box.press("Meta+A"); box.press("Backspace"); box.type("@"+name,delay=25); time.sleep(1.2)
+        pg.keyboard.press("Enter"); time.sleep(0.6)  # 选中第一个匹配
+        val = box.first.input_value() or ""
+        if not val.lower().startswith("@" + name.lower()):
+            _fail(f"@{name} 之后输入框是 {val[:40]!r}")
         print(f"✓ 已 @{name}（可继续 send 指令）")
     finally: b.close();pw.stop()
 
@@ -600,17 +754,19 @@ def mission(flt=None):
     finally: b.close();pw.stop()
 
 def connectors(search=None):
+    """右侧「All data and apps」面板 → CONNECTIONS。每行:状态 + 名字(名字下一行是「Sign in」⇒ 需登录)。"""
     pw,b,pg=_page()
     try:
-        _click_setting(pg, "Capabilities")
-        if search: pg.get_by_placeholder("Search connectors",exact=False).first.fill(search); time.sleep(1)
-        print(_txt(pg)[:1500])
+        rows = pane_rows(_pane_section(pg, "CONNECTIONS"), "CONNECTIONS", ("CODING AGENTS", "SKILLS"))
+        _close_pane(pg)
+        out = connector_rows(rows)
+        if search: out = [o for o in out if search.lower() in o.lower()]
+        print("\n".join(out) if out else "(没有连接器)")
     finally: b.close();pw.stop()
 
 def artifacts():
     pw,b,pg=_page()
-    try:
-        _nav(pg, "My stuff"); print(_txt(pg)[:1500])
+    try: print(_area_text(pg, "Library")[:1500])
     finally: b.close();pw.stop()
 
 # ───────── 消息操作（悬停消息后出现的操作栏）─────────
@@ -630,97 +786,98 @@ def _act_in(pg, sel, label):
 
 def msg_copy():
     pw,b,pg=_page()
-    try: print("✓ 已复制最后一条回复" if _act_in(pg,".message.assistant","Copy") else "✗ 未找到")
+    try:
+        if not _act_in(pg,".message.assistant","Copy"): _fail("最后一条回复上没有 Copy")
+        print("✓ 已复制最后一条回复")
     finally: b.close();pw.stop()
 
 def msg_react():
     pw,b,pg=_page()
-    try: print("✓ 已打开表情反应" if _act_in(pg,".message.assistant","Add reaction") else "✗ 未找到"); time.sleep(0.4)
+    try:
+        if not _act_in(pg,".message.assistant","Add reaction"): _fail("最后一条回复上没有 Add reaction")
+        time.sleep(0.5)
+        if not pg.get_by_role("dialog", name="Choose a reaction").count(): _fail("表情面板没出现")
+        print("✓ 已打开表情反应")
     finally: b.close();pw.stop()
 
 def msg_reply():
+    """新版「Reply in thread」在用户消息上(回复上没有);两处都找。"""
     pw,b,pg=_page()
-    try: print("✓ 已在线程回复最后一条" if _act_in(pg,".message.assistant","Reply in thread") else "✗ 未找到"); time.sleep(0.4)
+    try:
+        ok = _act_in(pg,".message.user","Reply in thread") or _act_in(pg,".message.assistant","Reply in thread")
+        if not ok: _fail("消息上没有 Reply in thread")
+        time.sleep(0.6); print("✓ 已打开线程回复")
     finally: b.close();pw.stop()
 
 def msg_edit():
-    """编辑用户自己最后一条消息(进入可编辑态)。"""
+    """编辑用户自己最后一条消息(进入可编辑态;出现 Cancel / Rerun 即成功)。"""
     pw,b,pg=_page()
     try:
-        ok=_act_in(pg,".message.user","Edit message"); time.sleep(0.5)
-        print("✓ 已进入编辑态" if ok else "✗ 未找到 Edit message")
+        if not _act_in(pg,".message.user","Edit message"): _fail("最后一条用户消息上没有 Edit message")
+        time.sleep(0.5)
+        if not pg.locator(".message.user").last.get_by_role("button", name="Rerun").count(): _fail("没进入编辑态(无 Rerun)")
+        print("✓ 已进入编辑态(Cancel 退出 / Rerun 重跑)")
     finally: b.close();pw.stop()
 
 def msg_more():
-    """assistant 消息的 Agent actions 菜单(重生成/分享等)。"""
-    pw,b,pg=_page()
-    try:
-        _act_in(pg,".message.assistant","Agent actions"); time.sleep(0.6)
-        items=pg.evaluate("""()=>[...document.querySelectorAll('[role=menuitem]')].map(e=>(e.innerText||'').trim()).filter(Boolean)""")
-        print("Agent actions 菜单:", items if items else "(无弹出，可能需重试)")
-    finally: b.close();pw.stop()
+    _moved("消息的 Agent actions 菜单(新版回复上只剩 Copy / Add reaction / Speak message)")
 
 # ───────── 顶栏：任务列表 / 会话标签 ─────────
 def task_list():
-    pw,b,pg=_page()
-    try: pg.get_by_role("button",name="Task list").first.click(); time.sleep(0.8); print(_txt(pg)[:1500])
-    finally: b.close();pw.stop()
+    _moved("顶栏 Task list")
 
 def session_tabs():
-    pw,b,pg=_page()
-    try:
-        pg.get_by_role("button",name="Session tabs").first.click(); time.sleep(0.6)
-        print(_txt(pg)[:1200])
-    finally: b.close();pw.stop()
+    _moved("顶栏 Session tabs")
 
 # ───────── My computer：本地文件夹 ─────────
 def list_folders():
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"My computer")
-        print(_txt(pg)[:1500])
+        rows = pane_rows(_pane_section(pg, "Local Folders"), "Local Folders", ("SKILLS", "CONNECTIONS", "Spaces"))
+        _close_pane(pg)
+        print("\n".join(rows) if rows else "(没有本地文件夹)")
     finally: b.close();pw.stop()
 
 def add_folder_dialog():
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"My computer")
-        pg.get_by_role("button",name="Add Folder").first.click(); time.sleep(0.8)
-        print("✓ 已触发 Add Folder（系统文件夹选择器已弹出，需手动选或用 folder-pick）")
+        _open_pane(pg)
+        _click(_btn(pg, "Add to Local Folders"), "Add to Local Folders"); time.sleep(0.8)
+        print("✓ 已触发 Add Folder(系统文件夹选择器已弹出,需人工选)")
     finally: b.close();pw.stop()
 
 def remove_folder():
-    pw,b,pg=_page()
-    try:
-        _click_setting(pg,"My computer")
-        pg.get_by_role("button",name="Remove folder").first.click(); time.sleep(0.5); print("✓ 已移除第一个文件夹")
-    finally: b.close();pw.stop()
+    _moved("移除本地文件夹(新版在「All data and apps」面板里,删除入口未定位;不猜,避免误删)")
 
 # ───────── Capabilities：连接器 ─────────
 def refresh_connections():
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"Capabilities")
-        pg.get_by_role("button",name="Refresh connections").first.click(); time.sleep(1); print("✓ 已刷新连接")
+        _open_pane(pg)
+        btn = _btn(pg, "Refresh connections")
+        if not btn.count(): _fail("面板里没有 Refresh connections")
+        _click(btn, "Refresh connections"); time.sleep(1.5); _close_pane(pg); print("✓ 已刷新连接")
     finally: b.close();pw.stop()
 
 # ───────── My context：知识图谱 / 记忆 ─────────
 def context_graph(search=None):
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"My context")
+        _context_tab(pg, "Knowledge graph")
         if search:
             pg.get_by_placeholder("Search entities",exact=False).first.fill(search); time.sleep(1)
-        print(_txt(pg)[:1500])
+        print(_main_text(pg)[:1500])
     finally: b.close();pw.stop()
 
 def context_memory():
     pw,b,pg=_page()
     try:
-        _click_setting(pg,"My context")
-        if not _click_text(pg, "Memories"): print("✗ 没找到 Memories 标签", file=sys.stderr); sys.exit(1)
-        time.sleep(1.2)
-        print(_txt(pg)[:1500])
+        _context_tab(pg, "Memories")
+        t = _main_text(pg)
+        for _ in range(16):   # 记忆列表异步加载:先显示「Showing 0 of 0」再填充(真机 2026-12-17)
+            if "Showing 0 of 0" not in t: break
+            time.sleep(0.5); t = _main_text(pg)
+        print(t[:1500])
     finally: b.close();pw.stop()
 
 def refresh_graph():
@@ -875,9 +1032,11 @@ def settings_show():
     pw,b,pg=_page()
     try:
         def checked(choices):
-            for c in choices:
-                r = pg.get_by_role("radio", name=choice_name_re(c)).first
-                if r.count() and r.get_attribute("aria-checked") == "true": return c
+            for _ in range(8):   # 子页的单选组异步渲染:刚切过去时一个都没勾(真机 2026-12-17 偶发读到 null)
+                for c in choices:
+                    r = pg.get_by_role("radio", name=choice_name_re(c)).first
+                    if r.count() and r.get_attribute("aria-checked") == "true": return c
+                time.sleep(0.4)
             return None
         out = {}
         _open_settings_tab(pg, "appearance"); out["theme"] = checked(THEMES)
@@ -887,6 +1046,7 @@ def settings_show():
         out["response_pref_chars"] = len(pg.get_by_role("textbox", name="Instructions", exact=True).first.input_value())
         _nav(pg, "Chat"); _close_feed_panel(pg)
         mb = _model_button(pg); out["model"] = (mb.inner_text() or "").strip() if mb.count() else None
+        out["effort"] = _current_effort(pg) if mb.count() else None   # 有了它 set-effort 才能自动往返复原
         print(json.dumps(out, ensure_ascii=False))
         if None in out.values(): sys.exit(1)     # 读不到 = 入口又变了,不当成功
     finally: b.close();pw.stop()
@@ -937,6 +1097,145 @@ def wait_idle(timeout=180):
     try: _wait_idle(pg,0,int(timeout)); print("✓ 生成结束/空闲")
     finally: b.close();pw.stop()
 
+
+# ---------- 2026-12-17 真机逐条复核后的重写:做完回读,做不到退非 0 ----------
+AREA_TITLES = ("Feed", "Library", "Customize", "Routines", "Apps", "Spaces")   # 这几区 <main> 第一行就是区名
+
+# 右侧「All data and apps」面板里绝不能点的按钮(清掉知识图谱 / 删资料,不可撤回)。探针与命令都只读这份名单
+PANE_NEVER_CLICK = ("Delete knowledge graph",)
+
+_JS_PANE = """() => { const h=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&(e.innerText||'').trim()==='All data and apps');
+  if(!h) return null; let p=h; while(p && !(p.innerText||'').includes('CONNECTIONS')) p=p.parentElement; return p ? p.innerText : null }"""
+
+# 面板里某一节(CONNECTIONS / Local Folders / Spaces / SKILLS)展开:点节标题;已展开不点
+_JS_PANE_EXPAND = """(name) => { const h=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&(e.innerText||'').trim()==='All data and apps');
+  let p=h; while(p && !(p.innerText||'').includes('CONNECTIONS')) p=p.parentElement; if(!p) return 'no-pane';
+  const btn=[...p.querySelectorAll('button')].find(b=>b.innerText.trim().split('\\n')[0]===name);
+  const leaf=btn||[...p.querySelectorAll('*')].find(e=>e.childElementCount===0&&(e.innerText||'').trim()===name);
+  if(!leaf) return 'no-section'; const t=leaf.closest('button,[role=button],[role=treeitem]')||leaf;
+  if(t.getAttribute('aria-expanded')==='true') return 'open'; t.click(); return 'clicked' }"""
+
+_JS_HISTORY = """() => [...document.querySelectorAll('[data-automation-id=chat-history-item]')].map(e => ({
+  title: (e.querySelector('.history-item-title')||e).innerText.trim(), active: e.getAttribute('aria-selected')==='true' }))"""
+
+def _fail(msg: str, code: int = 1) -> None:
+    print(f"✗ {msg}", file=sys.stderr); sys.exit(code)
+
+def _main_text(pg) -> str:
+    return pg.evaluate("()=>(document.querySelector('main')||document.body).innerText")
+
+def _first_line(text: str) -> str:
+    return next((ln.strip() for ln in text.split("\n") if ln.strip()), "")
+
+def _area_text(pg, label: str) -> str:
+    """导航到左栏某区并返回 <main> 的文字。<main> 第一行不是区名 ⇒ 没到,退 1(旧实现打印整页 body,侧栏文字冒充正文)。"""
+    new = _nav(pg, label)
+    first = ""
+    for _ in range(12):
+        t = _main_text(pg); first = _first_line(t)
+        if first == new:
+            return t
+        time.sleep(0.5)
+    _fail(f"导航到 {new} 后正文标题是 {first!r}")
+
+def _clear_chat_search(pg) -> None:
+    """侧栏「Search chats」里残留的词会过滤 Recents(真机 2026-12-17:search-chats 之后 list-chats 只剩匹配项)。"""
+    box = pg.get_by_role("textbox", name="Search chats")
+    if box.count() and (box.first.input_value() or ""):
+        box.first.fill(""); time.sleep(0.6)
+
+def _history(pg) -> list:
+    return pg.evaluate(_JS_HISTORY)
+
+def match_title(kw: str, titles) -> tuple[str | None, list]:
+    """标题匹配:完全相等优先;否则唯一包含。返回 (命中, 候选)。命中 None 且候选多于 1 = 有歧义。"""
+    titles = list(dict.fromkeys(titles))
+    if kw in titles:
+        return kw, [kw]
+    hits = [t for t in titles if kw.lower() in t.lower()]
+    return (hits[0] if len(hits) == 1 else None), hits
+
+def _open_pane(pg) -> str:
+    if pg.evaluate(_JS_PANE) is None:
+        _nav(pg, "Chat")
+        _click(_btn(pg, "Manage data sources and connections", exact=False), "data pane"); time.sleep(1.2)
+    t = pg.evaluate(_JS_PANE)
+    if t is None:
+        _fail("「All data and apps」面板没打开")
+    return t
+
+def _pane_section(pg, name: str) -> str:
+    _open_pane(pg)
+    r = pg.evaluate(_JS_PANE_EXPAND, name)
+    if r in ("no-pane", "no-section"):
+        _fail(f"面板里没有「{name}」一节({r})")
+    time.sleep(1.0)
+    return pg.evaluate(_JS_PANE)
+
+def pane_rows(pane_text: str, start: str, stops) -> list:
+    """面板文字里 start 节标题之后、下一节标题之前的行(纯函数,供测试)。"""
+    rows, on = [], False
+    for ln in (x.strip() for x in pane_text.split("\n")):
+        if not ln:
+            continue
+        if ln == start:
+            on = True; continue
+        if on and (ln in stops or ln.isupper()):
+            break
+        if on and not re.fullmatch(r"\(\d+\)", ln):
+            rows.append(ln)
+    return rows
+
+def _pick_history(pg, kw: str, exact_only: bool) -> str:
+    _clear_chat_search(pg)
+    titles = [h["title"] for h in _history(pg)]
+    if exact_only:
+        if titles.count(kw) != 1:
+            _fail(f"Recents 里标题恰好等于『{kw}』的对话有 {titles.count(kw)} 个(删除只认完整标题;先跑 list-chats)", 2)
+        return kw
+    hit, cands = match_title(kw, titles)
+    if hit is None:
+        _fail(f"『{kw}』{'有歧义:' + ' | '.join(cands[:6]) if cands else '没有匹配的对话'}", 2 if cands else 1)
+    return hit
+
+
+_JS_PANE_CLOSE = """() => { const h=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&(e.innerText||'').trim()==='All data and apps');
+  let p=h; while(p && !(p.innerText||'').includes('CONNECTIONS')) p=p.parentElement; if(!p) return false;
+  const c=[...p.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Close'); if(c){c.click(); return true} return false }"""
+
+def _close_pane(pg) -> None:
+    """读完把面板关回去 —— 它开着时挤进 <main>,read 会把面板文字当对话读(真机 2026-12-17)。"""
+    pg.evaluate(_JS_PANE_CLOSE); time.sleep(0.4)
+
+def connector_rows(rows) -> list:
+    """面板行 → 「connected  X」/「需 Sign in  X」。「Sign in」跟在它所属连接器的下一行(纯函数,供测试)。"""
+    out = []
+    for r in rows:
+        if r == "Sign in":
+            if out: out[-1] = out[-1].replace("connected", "需 Sign in", 1)
+        else:
+            out.append(f"connected  {r}")
+    return out
+
+
+def agent_label_name(label: str) -> str:
+    """Switch agent 里选项的 aria-label 就是 agent 名;默认那个是「Quick, default」(纯函数,供测试)。"""
+    return re.sub(r",\s*default$", "", (label or "").strip())
+
+def _agent_opener(pg):
+    comp = pg.locator("textarea").first.locator("xpath=ancestor::*[.//button[@data-automation-id='chat-attach']][1]")
+    return comp.get_by_role("button").filter(has_not=pg.locator("[aria-label]")).first
+
+
+def _context_tab(pg, name: str) -> None:
+    """My context 的两个标签(Knowledge graph / Memories)。标签状态跨命令保留 ⇒ 每次都显式选,回读 aria-selected。"""
+    _click_setting(pg, "My context")
+    tab = pg.get_by_role("tab", name=name)
+    if not tab.count(): _moved(f"My context → {name} 标签")
+    if tab.first.get_attribute("aria-selected") != "true":
+        _click(tab.first, name); time.sleep(1.0)
+    if tab.first.get_attribute("aria-selected") != "true": _fail(f"点了 {name},标签没切过去")
+
 def main():
     if len(sys.argv)<2: print(__doc__); return
     c=sys.argv[1]; a=sys.argv[2:]
@@ -963,7 +1262,7 @@ def main():
     elif c=="set-effort": set_effort(a[0])
     elif c=="set-mode": set_mode(a[0])
     elif c=="attach": attach(a[0])
-    elif c=="add-folder": add_context_item("Choose a folder")
+    elif c=="add-folder": add_context_item("Local folders")
     elif c=="add-space": add_context_item("Spaces")
     elif c=="web-search-toggle": add_context_item("Web search")
     elif c=="nav": nav(a[0])

@@ -51,8 +51,9 @@ def test_view_map_has_modes():
         assert m in chrome_as._VIEW_MAP and chrome_as._VIEW_MAP[m]
 
 def test_filter_map_scopes():
-    assert chrome_as._FILTER_MAP["mine"] == "由我创建"
-    assert chrome_as._FILTER_MAP["all"] == "全部"
+    # 2026-12 新版标签是英文(Owned by you),旧版中文留作后备;值必须是候选列表(见 _first_click)
+    assert chrome_as._FILTER_MAP["mine"][0] == "Owned by you" and "由我创建" in chrome_as._FILTER_MAP["mine"]
+    assert "全部" in chrome_as._FILTER_MAP["all"]
 
 def test_page_map_directions():
     for d in ("first", "prev", "next", "last"):
