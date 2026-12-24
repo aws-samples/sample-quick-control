@@ -35,6 +35,20 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   open-menu <资产名>          打开行级菜单(只展开)
   help / user-menu / toggle-nav / open-chat / chat-search / more-menu / dismiss-banner
 
+━━━ 任意区的列表(与桌面端同一份实现 area_engine.py) ━━━
+  area <区> [--search 词] [--sort "<排序名>"]    列出条目(带开关 / 收藏状态)
+  area-menu <区> "<完整名字>"                    列出这一行菜单里有什么
+  area-do <区> "<完整名字>" "<菜单项>" [--yes]    点菜单项;会改动或对外的必须 --yes,弹窗不替你确认(删除除外)
+  area-toggle <区> "<完整名字>" on|off           行内开关,回读
+  favorite <区> "<完整名字>" on|off              收藏 / 取消收藏,回读
+  rename <区> "<完整名字>" "<新名字>"            菜单里有「重命名…」的才行(空间),回读
+
+━━━ 网页版聊天与创建(web_chat.py) ━━━
+  chat-new / chat-read / chat-stop             新对话 / 读当前对话 / 停止生成
+  chat-list / chat-open "<完整标题>" / chat-delete "<完整标题>" --confirm
+  chat-send "<文本>" [--no-wait]               在当前网页对话里发送,等回复并打印
+  create <agent|skill|flow|routine|analysis|research> "<描述>"   用一句话创建(反问时用 chat-send 接着答)
+
 ━━━ 写命令层 ━━━
   create-space <名>                建空间
   delete-space <名> --confirm      删空间(高危,需 --confirm)
@@ -85,6 +99,9 @@ AREA_ALIAS = {
     # 2026-12 改版新增的左栏区(真机 2026-12-15:点左栏按钮落到 start/feed、start/routines)
     "feed": "feed", "信息流": "feed", "activity": "feed",
     "routines": "routines", "例程": "routines",
+    "skills": "customize?tab=skills", "技能": "customize?tab=skills",
+    "plugins": "customize?tab=plugins", "插件": "customize?tab=plugins",
+    "knowledge": "customize?tab=knowledge",
 }
 
 # 左栏全部区的规范名(唯一来源:pipeline_doctor 逐区体检、测试覆盖都从这里取)
@@ -243,7 +260,8 @@ def _click_on(pg, text: str) -> str:
   const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const ns = [...document.querySelectorAll('%s')].filter(vis);
   const lab = e => (e.getAttribute('aria-label') || e.innerText || '').replace(/\\s+/g, ' ').trim();
-  const hit = ns.find(e => lab(e) === kw) || ns.find(e => lab(e).includes(kw));
+  const hit = ns.find(e => lab(e) === kw) || ns.find(e => lab(e).includes(kw)
+    && !e.closest('[data-automation-id^=chat-history]'));   // 历史对话的标题什么字都可能有,只接受完全相等
   if (!hit) return 'NOTFOUND:' + kw;
   hit.click();
   return 'CLICKED:' + lab(hit).slice(0, 40);
@@ -584,13 +602,19 @@ def create_space(name: str) -> None:
         print("→ goto spaces")
         _wait_text_on(pg, "创建空间", 15)
         r = "NOTFOUND"
-        for _ in range(8):   # 新版(2026-12)入口按钮只写「创建」;SPA 懒加载,自重试
-            r = _first_click(pg, ["创建空间", "创建"])
-            if r.startswith("CLICKED"): break
+        for _ in range(5):   # 按钮先画出来、点击处理后挂上:点了没弹框就再点(只是开对话框,重复点无害)
+            # 整个相等,不用包含匹配:左栏历史里有「创建 Quick 应用程序」这种标题时会点到那条对话(真机 2026-12-24)
+            hit = next((x for x in ("创建空间", "创建") if _click_exact(pg, x, tries=1)), None)
+            r = f"CLICKED:{hit}" if hit else "NOTFOUND:创建空间 | 创建"
+            if hit:
+                try:   # 「为空间命名」是输入框的 aria-label,不在页面文字里 ⇒ 等输入框本身
+                    pg.locator("[role=dialog] input[aria-label*=命名],[role=dialog] input[placeholder*=命名]").first.wait_for(
+                        state="visible", timeout=4000)
+                    break
+                except Exception as e:  # 没弹出来就再点;最终仍没有,下面的 NONAME 会报
+                    print(f"(创建框没弹出:{type(e).__name__},重试)", file=sys.stderr)
             time.sleep(1)
         print(f"open: {r}")
-        if not _wait_text_on(pg, "为空间命名", 8):
-            time.sleep(2)
         ok = _fill_by(pg, "e => (e.getAttribute('aria-label')||e.placeholder||'').includes('命名')", name)
         print(f"fill: {'FILLED' if ok else 'NONAME'}")
         if not ok:
@@ -625,38 +649,20 @@ def delete_space(name: str) -> None:
         if not _wait_text_on(pg, name, 15):
             print(f"中止:列表里没等到空间 {name}(不存在或未渲染)")
             sys.exit(1)
-        # 定位该空间行的"更多操作":SPA 文本先于按钮挂载,故自重试
-        menu = "NOROW"
-        for _ in range(10):
-            menu = pg.evaluate(
-                """(name) => {
-  let target = null;
-  for (const e of document.querySelectorAll('td,div,li,tr')) {
-    if (e.innerText && e.innerText.includes(name) && e.innerText.length < 80) { target = e; break; }
-  }
-  if (!target) return 'NOROW';
-  for (let node = target, up = 0; node && up < 6; node = node.parentElement, up++) {
-    for (const bt of node.querySelectorAll ? node.querySelectorAll('button,[role=button]') : []) {
-      const lab = bt.getAttribute('aria-label') || bt.innerText || '';
-      if (lab === name + ' 的操作' || lab === '空间操作' || lab.includes('更多')) { bt.click(); return 'MENU'; }
-    }
-  }
-  return 'NOMORE';
-}""",
-                name,
-            )
-            if menu == "MENU":
-                break
-            time.sleep(1)
-        print(f"menu: {menu}")
-        if menu != "MENU":
-            print("中止:未定位到空间行(超时)")
+        # 行与菜单都用通用引擎认(整名相等、等菜单项补全);下面的输出行是对外契约,不改
+        import area_engine as ae
+        try:
+            items = ae.open_row_menu(pg, ae.locate(pg, name))
+        except ae.AreaError as e:
+            print(f"menu: NOROW\n中止:{e}")
             sys.exit(1)
-        time.sleep(1.5)
-        if not any(_click_exact(pg, lab, tries=2) for lab in ("删除空间", "删除", "删除…")):   # 新版(2026-12)菜单项是「删除空间」
+        print("menu: MENU")
+        hit = ae.pick_item(items, "delete")
+        if hit is None:
             print("delete-menu: NODEL")
             print("中止:菜单里没找到删除项")
             sys.exit(1)
+        ae._click_item(pg, items.index(hit))
         print("delete-menu: DLGCLICK")
         # 确认框两代:旧版要输入确认词(提示写 Delete,实际校验中文「删除」);新版(2026-12)只有「取消 / 删除」两个按钮
         kind = None
@@ -810,9 +816,10 @@ def _app_page(app_id: str):
 
 
 # 2026-12 改版:发布 / 共享不再是工具栏按钮,而在会话面板「<App 名> 的操作」菜单里(复制 / 发布 / 共享 / 删除应用)。
+# 当前版本已发布时控件写作「版本 9 (已发布)」(真机 2026-12-24:只认「版本 9」⇒ 找不到菜单,重复发布必失败)。
 # 只认与「版本 N」控件同一工具栏里的那个「…的操作」—— 列表页每行都有同名按钮,不能全局找。
 _JS_OPEN_APP_ACTIONS = """() => {
-  const v = [...document.querySelectorAll('button')].find(b => /^版本\\s*\\d+$/.test((b.innerText || '').trim()));
+  const v = [...document.querySelectorAll('button')].find(b => /^版本\\s*\\d+(\\s*[(\\uFF08].+)?$/.test((b.innerText || '').trim()));
   let c = v;
   for (let i = 0; i < 6 && c; i++) {
     c = c.parentElement;
@@ -821,6 +828,10 @@ _JS_OPEN_APP_ACTIONS = """() => {
   }
   return null;
 }"""
+
+
+_JS_PUBLISHED = r"""() => { const b = [...document.querySelectorAll('button')]
+  .find(b => /^版本\s*\d+\s*[(\uFF08]已发布/.test((b.innerText || '').trim())); return b ? b.innerText.trim() : null }"""
 
 
 def _app_menu(pg, item: str) -> str:
@@ -918,6 +929,12 @@ def app_edit(app_id: str, instruction: str) -> int:
 def publish_app(app_id: str) -> None:
     pw, b, pg = _app_page(app_id)
     try:
+        import app_editor as ed
+        ed.read_base_version(pg, "发布")                  # 展开会话面板,等版本控件画出来
+        live = pg.evaluate(_JS_PUBLISHED)
+        if live:                                         # 已发布时菜单里没有「发布」项,不是故障
+            print(f"✓ {live},没有要发布的改动")
+            return
         r1 = _click_on(pg, "发布")                       # 旧版:工具栏上的「发布」按钮
         if not r1.startswith("CLICKED"):
             r1 = _app_menu(pg, "发布")                   # 新版:会话面板「…的操作」菜单
@@ -1021,6 +1038,24 @@ def _first_click(pg, cands) -> str:
             return r2
     return r
 
+def area_cmd(c: str, a: list[str]) -> None:
+    """任意区的列表 / 行菜单 / 开关 / 收藏,与桌面端同一份实现(area_engine)。"""
+    import area_engine as ae
+    slug = AREA_ALIAS.get(a[0]) if a else None
+    if slug is None:
+        print(f"✗ {c} 要先给区名:{' | '.join(AREAS)} | skills | plugins | knowledge", file=sys.stderr)
+        sys.exit(2)
+    pw, b, pg = _page("quicksight")
+    try:
+        pg.goto(WEB_BASE + slug, wait_until="domcontentloaded")
+        ae.dispatch(pg, c, a[1:])
+    except ae.AreaError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        sys.exit(e.code)
+    finally:
+        _close(pw, b)
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         print(__doc__)
@@ -1074,6 +1109,15 @@ def main() -> None:
         dismiss_banner()
     elif c in ("help", "user-menu", "toggle-nav", "open-chat", "chat-search", "more-menu"):
         shell_cmd(c)
+    elif c in ("area", "area-menu", "area-do", "area-toggle", "favorite", "rename"):
+        area_cmd(c, a)
+    elif c in ("chat-new", "chat-send", "chat-read", "chat-stop", "chat-list", "chat-open", "chat-delete", "create"):
+        import web_chat
+        pw, b, pg = _page("quicksight")
+        try:
+            web_chat.dispatch(pg, c, a)
+        finally:
+            _close(pw, b)
     elif c == "create-space":
         create_space(a[0])
     elif c == "delete-space":

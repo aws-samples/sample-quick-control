@@ -96,6 +96,11 @@ SPEC: dict[str, dict[str, Spec]] = {
         "click-role": Spec(R, (S("click-role", "Chat"),)),
         "click": Spec(R, (S("click", "Chat"),)),
         "refresh-connections": Spec(R, (S("refresh-connections", expect=r"✓"),)),
+        "area": Spec(R, (S("area", "apps", expect=r"(?m)^(★ )?QC Sandbox$"), S("area", "apps", "--search", "QC Sandbox", expect=r"QC Sandbox"),
+                         S("area", "skills", expect=r"\[(开|关)\]"), S("area", "nosuch", rc=2))),
+        "area-menu": Spec(R, (S("area-menu", "apps", "QC Sandbox", expect=r"(?m)^Delete"),)),
+        "area-do": Spec(R, (S("area-do", "apps", "QC Sandbox", "Copy link", expect="✓"), S("area-do", "apps", "QC Sandbox", "Delete", rc=2))),
+        "calendar": Spec(R, (S("calendar"),)),
         "task-list": Spec(M, (S("task-list", rc=4),)),
         "session-tabs": Spec(M, (S("session-tabs", rc=4),)),
         "msg-more": Spec(M, (S("msg-more", rc=4),)),
@@ -105,12 +110,16 @@ SPEC: dict[str, dict[str, Spec]] = {
         # ↓ 改设置:往返 + 回读 + 复原
         **{c: Spec("roundtrip") for c in ("set-model", "set-effort", "set-theme", "set-send-key", "set-browser",
                                           "set-response-pref", "toggle-feed-source", "web-search-toggle", "set-mode",
-                                          "type", "clear-input", "refresh-graph")},
+                                          "type", "clear-input", "refresh-graph",
+                                          "area-toggle", "favorite", "setting", "incognito", "todos")},
         # ↓ 探针对话里跑,结束删对话
         **{c: Spec("chat") for c in ("new-chat", "send", "stop", "regenerate", "open-chat", "delete-chat", "export",
                                      "attach", "add-space", "add-folder", "run-agent", "msg-copy", "msg-react",
-                                     "msg-reply", "msg-edit")},
+                                     "msg-reply", "msg-edit", "rename-chat", "chat-do")},
         "feed-done": Spec("manual", why="会把一张真实的 feed 卡标记完成(不可撤销);只验了「找不到 / 多于一张就不点」"),
+        "feed-reply": Spec("manual", why="草稿写在真实邮件的回复框里(不发送),要挑一张邮件卡、看完再丢弃"),
+        "connect-all": Spec("manual", why="会给所有未登录的连接器做真实授权;不加 --yes 只列清单"),
+        "rename": Spec("manual", why="桌面端的空间列表不含自己新建的空间,没有可随建随删的可重命名条目;同一实现由网页版的探针空间自动验"),
         "run-routine": Spec("manual", why="真实执行例程(可能发邮件 / 写数据)"),
         "connect": Spec("manual", why="会真的给一个连接器授权(OAuth 同意),不能每次发版都挑一个来授"),
         "add-folder-dialog": Spec("manual", why="弹出 macOS 系统文件夹选择器,要人工选"),
@@ -147,6 +156,11 @@ SPEC: dict[str, dict[str, Spec]] = {
             "fill": (S("goto", "spaces"), S("fill", "quicksight", "搜索空间", "QC"), S("fill", "quicksight", "搜索空间", "")),
         }.items()},
         "help": Spec(M, (S("help", rc=4),)),
+        "area": Spec(R, (S("area", "apps", expect=r"(?m)^(★ )?QC Sandbox$"), S("area", "skills", expect=r"\[(开|关)\]"), S("area", "nosuch", rc=2))),
+        "area-menu": Spec(R, (S("area-menu", "apps", "QC Sandbox", expect=r"删除|Delete"),)),
+        "chat-list": Spec(R, (S("chat-list"),)),
+        **{c: Spec("asset") for c in ("area-do", "area-toggle", "favorite", "rename", "chat-new", "chat-send", "chat-read",
+                                      "chat-stop", "chat-open", "chat-delete", "create")},
         "create-space": Spec("asset"), "delete-space": Spec("asset"),
         "app-edit": Spec("asset"), "publish-app": Spec("asset"), "approve-prompts": Spec("asset"),
         "create-app": Spec("asset"), "delete-app": Spec("asset"),   # 建一个探针 App 随即删掉(2026-12-17 有了 delete-app)
@@ -338,6 +352,8 @@ class Seq:
             # 只记子命令名与退出码:参数里可能是 agent 名 / 对话标题(可能含客户名),登记表是共享文件
             self.bad[cmd] = f"第 {self.n[cmd]} 步({argv[0]}): rc={code}(应为 {rc})"
         print(f"    {'·' if ok else '✗'} {cmd:20} {' '.join(argv)[:70]}", flush=True)
+        if not ok:   # 只打到终端,登记表仍然只记命令名与退出码
+            print("\n".join("        | " + x for x in out.strip().split("\n")[-8:]), flush=True)
         return out
 
     def finish(self, tier: str) -> int:
@@ -392,6 +408,20 @@ def run_roundtrip(data: dict) -> int:
     q.step("clear-input", "clear-input", expect="✓")
     q.step("clear-input", "eval", "()=>document.querySelector('textarea').value", expect=r'^""$')
     q.step("refresh-graph", "refresh-graph", expect="✓")
+    for word in ("on", "off"):
+        q.step("incognito", "incognito", word, expect=f"✓ 无痕模式 {word}")
+        q.step("favorite", "favorite", "apps", "QC Sandbox", word, expect="✓")
+    s0 = q.step("setting", "setting", "Keep computer awake").strip()
+    for word in (("on", "off") if s0 == "off" else ("off", "on")):
+        q.step("setting", "setting", "Keep computer awake", word, expect=rf"→ {word}")
+    st = re.search(r"^\[(开|关)\] (?:★ )?(.+)$", q.step("area-toggle", "area", "skills"), re.M)
+    if st:
+        for word in (("off", "on") if st[1] == "开" else ("on", "off")):
+            q.step("area-toggle", "area-toggle", "skills", st[2], word, expect="✓")
+    todo = "QCPROBE-todo-" + dt.datetime.now().strftime("%m%d%H%M")
+    q.step("todos", "todos", "add", todo, expect="✓")
+    q.step("todos", "todos", "delete", todo, expect="✓")
+    q.step("todos", "area", "feed", expect=r"(?m)^(?!\(没有条目\)).+")          # 信息流不许停在 To-dos 上
     after = _json_tail(q.step("settings-show", "settings-show"))
     if after != base:
         q.bad["settings-show"] = f"结束时设置与开始时不同:{sorted(k for k in base if base[k] != after.get(k))}"
@@ -443,6 +473,12 @@ def run_chat(data: dict) -> int:
             else:
                 q.bad["delete-chat"] = "第二个对话里没有探针标记,不删(需人工清理)"
         if title:
+            q.step("rename-chat", "rename-chat", title, tag + " renamed", expect="✓")
+            if "rename-chat" not in q.bad:      # 没改成就沿用旧标题,否则后面清理找不到它
+                title = tag + " renamed"
+            q.step("chat-do", "chat-do", title, "Pin conversation", expect="✓")
+            q.step("chat-do", "chat-do", title, "Unpin conversation", expect="✓")
+            q.step("chat-do", "chat-do", title, "Archive", rc=2)                       # 没 --yes ⇒ 拒绝
             q.step("open-chat", "new-chat")
             q.step("open-chat", "open-chat", title, expect="✓ 打开")
         else:
@@ -461,13 +497,58 @@ def run_chat(data: dict) -> int:
     return q.finish("chat")
 
 
-def run_asset(data: dict) -> int:
-    """网页:探针空间建了就删;沙盒 App(QC_SANDBOX_APP)上做一次小改 + 发布。"""
-    q = Seq("web", data)
+def run_web_chat(q: "Seq") -> None:
+    """网页聊天 + 一句话创建(建一个探针技能)。结束时把本次新增的、内容里有探针标记的对话都删掉。"""
+    tag = "QCPROBEW-" + dt.datetime.now().strftime("%m%d%H%M")
+    before = set(q.step("chat-list", "chat-list").split("\n"))
+    q.step("chat-new", "chat-new", expect="✓")
+    q.step("chat-send", "chat-send", f"{tag} 只回复两个字母:OK", expect="OK")
+    q.step("chat-read", "chat-read", expect=tag)
+    q.step("chat-stop", "chat-send", f"{tag} 写一篇 600 字的短文,题目是河流", "--no-wait", expect="✓")
+    q.step("chat-stop", "chat-stop", expect="✓ 已停止")
+    skill = tag.lower()
+    q.step("create", "create", "skill", f"{tag}:建一个名为 {skill} 的技能,收到 qcprobe 就回复 hello。信息已足够,直接创建,不要再问。",
+           expect=r"conversation=", timeout=420)
+    m = re.search(rf"^\[(开|关)\] (?:★ )?(.*{tag[-8:]}.*)$", q.step("create", "area", "skills", "--search", tag[-8:]), re.M)
+    if m:
+        for word in ("off", "on"):
+            q.step("area-toggle", "area-toggle", "skills", m[2], word, expect="✓")
+        q.step("area-do", "area-do", "skills", m[2], "Delete", "--yes", expect="✓ 已删除")
+    else:
+        q.bad["create"] = "建完在技能列表里没找到"
+    clean_web_chats(q, before, (tag,))
+
+
+def clean_web_chats(q: "Seq", before: set, tags: tuple) -> None:
+    """删掉 before 之后新出现、且内容里读到探针标记的对话;读不到标记的不碰。"""
+    for title in [t for t in q.step("chat-list", "chat-list").split("\n") if t and t not in before]:
+        q.step("chat-open", "chat-open", title, expect="✓")
+        text = q.step("chat-read", "chat-read")
+        if any(t in text for t in tags):
+            q.step("chat-delete", "chat-delete", title, rc=2)                    # 没 --confirm ⇒ 拒绝
+            q.step("chat-delete", "chat-delete", title, "--confirm", expect="✓ 已删除")
+
+
+def run_web_space(q: "Seq") -> None:
+    """探针空间:建 → 改名 → 收藏往返 → 打开共享框(不提交)→ 删。"""
     space = "QCPROBE-space-" + dt.datetime.now().strftime("%m%d%H%M")
     q.step("create-space", "create-space", space, expect=re.escape(space))
+    q.step("rename", "rename", "spaces", space, space + "-r", expect="✓")
+    space += "-r"
+    for word in ("on", "off"):
+        q.step("favorite", "favorite", "spaces", space, word, expect="✓")
+    q.step("area-do", "area-do", "spaces", space, "Share", rc=2)             # 没 --yes ⇒ 拒绝
+    q.step("area-do", "area-do", "spaces", space, "Share", "--yes", expect="未替你确认")
     q.step("delete-space", "delete-space", space, rc=2)                      # 没 --confirm ⇒ 拒绝
     q.step("delete-space", "delete-space", space, "--confirm", expect="已删除")
+
+
+def run_asset(data: dict) -> int:
+    """网页:探针空间 / 对话 / 技能 / App 建了就删;沙盒 App(QC_SANDBOX_APP)上做一次小改 + 发布。"""
+    q = Seq("web", data)
+    run_web_space(q)
+    run_web_chat(q)
+    chats = set(q.step("chat-list", "chat-list").split("\n"))
     # 探针 App:名字带时间戳,建完立刻按完整名字删(确认框点名回读)。删失败 ⇒ 记 fail,登记表里看得见,要人工清
     probe_app = "QCPROBE-app-" + dt.datetime.now().strftime("%m%d%H%M")
     q.step("create-app", "create-app",
@@ -476,13 +557,16 @@ def run_asset(data: dict) -> int:
     q.step("delete-app", "delete-app", probe_app, rc=2)                      # 没 --confirm ⇒ 拒绝
     q.step("delete-app", "delete-app", probe_app, "--confirm", expect="已删除", timeout=120)
     app = os.environ.get("QC_SANDBOX_APP")
+    edit = f"probe {dt.datetime.now():%Y-%m-%d %H:%M}"
     if app:
-        q.step("app-edit", "app-edit", f"把页面底部那行 probe 小字改成:probe {dt.date.today()}", "--app", app,
+        # 带时分:同一天跑第二遍时字没变,Quick 会反问「接下来要做什么」而不出新版本
+        q.step("app-edit", "app-edit", f"把页面底部那行 probe 小字改成:{edit}", "--app", app,
                expect="✓ 版本", timeout=600)
         q.step("approve-prompts", "approve-prompts", "--app", app)
         q.step("publish-app", "publish-app", "--app", app, expect="CONFIRM")
     else:
         print("  (没设 QC_SANDBOX_APP —— 跳过 app-edit / approve-prompts / publish-app)")
+    clean_web_chats(q, chats, (probe_app, edit))      # 建 App / 改 App 各开一个对话
     return q.finish("asset")
 
 

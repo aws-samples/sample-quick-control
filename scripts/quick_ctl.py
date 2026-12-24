@@ -29,7 +29,7 @@
 
 ━━━ 模型/参数 ━━━
   set-model <Fast|Balanced|Smart>   切换模型质量
-  set-effort <Off|Low|Medium|High>  切换思考强度(模型菜单 → Thinking 子菜单;Med 仍可用)
+  set-effort <Low|Medium|High…>  切换思考强度(模型菜单 → Thinking 子菜单;有哪几档看当前模型,不对会列出)
   set-mode "<agent 名>"            切换输入框左上的 agent(新版「Switch agent」;回读按钮文字)
 
 ━━━ 上下文/附件（+ 号菜单）━━━
@@ -50,6 +50,7 @@
   set-send-key <Enter|Cmd+Enter|Ctrl+Enter>
   set-browser <System default|Google Chrome|Microsoft Edge|Brave|Firefox>
   set-response-pref "<文本>"  每条消息都带上的指令(≤4000 字;传 "" 清空)
+  setting ["<名字>" [<值>]]    其余设置:时区 / 默认 agent / 语音 / 通知 / 并行任务数 / 防睡眠…(不带参数列全部;开关写 on|off)
   feed-sources               只读:列出 feed 来源及开关状态
   toggle-feed-source "<来源名>" [on|off]   给 on/off 时幂等;不给则翻转
   (set-feed-interval / clear-all-data:新版已无此入口 → 退 4)
@@ -69,7 +70,24 @@
   list-folders               同一面板的 Local Folders
   add-folder-dialog          同一面板的「Add to Local Folders」(弹系统选择器,需人工)
   remove-folder              新版删除入口未定位 ⇒ 退 4(不猜,避免误删)
-  context-graph [--search 词] / context-memory / refresh-graph   My context 的 Knowledge graph / Memories 标签
+  context-graph [--search 词] / context-memory [--search 词] / refresh-graph   My context 的 Knowledge graph / Memories 标签
+
+━━━ 任意区的列表(区:library routines apps spaces feed agents skills flows plugins connectors knowledge brand)━━━
+  area <区> [--search 词] [--sort "<排序名>"]    列出条目(带开关 / 收藏状态);搜索与排序看完复原
+  area-menu <区> "<完整名字>"                    列出这一行菜单里有什么
+  area-do <区> "<完整名字>" "<菜单项>" [--yes]    点菜单项;会改动或对外的必须 --yes,弹窗不替你确认(删除除外)
+  area-toggle <区> "<完整名字>" on|off           行内开关(例程 / 技能 / 连接器),回读
+  favorite <区> "<完整名字>" on|off              收藏 / 取消收藏,回读
+  rename <区> "<完整名字>" "<新名字>"            菜单里有 Rename 的才行,回读
+
+━━━ 对话 / 信息流的零散动作 ━━━
+  incognito on|off                              新对话的无痕开关
+  chat-do "<对话完整标题>" "<菜单项>" [--yes]     Pin conversation / Mark as unread / Copy name / Archive…
+  rename-chat "<完整标题>" "<新标题>"
+  todos  |  todos add "<标题>" ["<备注>"]  |  todos done|delete "<完整标题>"   信息流的待办
+  calendar                                      信息流的日历(今天的日程)
+  feed-reply "<卡片完整标题>" "<正文>"            只填回复草稿,不发送
+  connect-all --yes                             依次给所有「需 Sign in」的连接器登录(真实授权)
 
 ━━━ 消息操作(对当前对话最后一条消息;找不到退 1)━━━
   msg-copy / msg-react       回复上的 Copy / Add reaction(回读表情面板)
@@ -254,12 +272,20 @@ def nav_name_re(label: str) -> "re.Pattern[str]":
     return re.compile(rf"^{re.escape(label)}(\s+\d.*)?$")
 
 
+# Quick 记住每个区上次停的标签:停在 To-dos 时,信息流读出来是空的(真机 2026-12-24)⇒ 进区就切回默认标签
+_HOME_TAB = {"Feed": "Activity", "Library": "All", "Spaces": "All"}
+_JS_HOME_TAB = """t => { const e=[...document.querySelectorAll('main [role=tab],main [data-automation-id^=feed-tab]')]
+  .find(x=>x.getBoundingClientRect().width>0 && x.innerText.trim().split('\\n')[0]===t);
+  if(!e || e.getAttribute('aria-selected')==='true' || e.getAttribute('aria-current')==='page') return false; e.click(); return true }"""
+
+
 def _nav(pg, label: str) -> str:
     new = nav_label(label)
     # 先限定在左栏 <nav> 里找:页面正文里也有同名按钮(信息流卡片上的「Chat」、顶栏的「Feed」开关)
     side = pg.locator("nav").get_by_role("button", name=nav_name_re(new))
     loc = side.first if side.count() else pg.get_by_role("button", name=nav_name_re(new)).first   # Mission control 在顶栏
     _click(loc, new); time.sleep(1.0)
+    if new in _HOME_TAB and pg.evaluate(_JS_HOME_TAB, _HOME_TAB[new]): time.sleep(1.0)
     return new
 
 
@@ -778,6 +804,13 @@ def run_agent(name):
         print(f"✓ 已 @{name}（可继续 send 指令）")
     finally: b.close();pw.stop()
 
+def _click_mission_filter(pg, flt: str) -> bool:
+    """有待处理项时按钮文字带计数(「Needs input 3」),按「名字 + 可选数字」认(同左栏未读徽标)。"""
+    b = pg.get_by_role("button", name=nav_name_re(flt)).or_(pg.get_by_role("tab", name=nav_name_re(flt))).or_(
+        pg.get_by_role("radio", name=nav_name_re(flt)))
+    if not b.count(): return False
+    b.last.evaluate("e => e.click()"); return True
+
 def mission(flt=None):
     pw,b,pg=_page()
     try:
@@ -785,11 +818,17 @@ def mission(flt=None):
             print("(Schedules 已移到左栏 Routines ⇒ 改跑 `routines`)", file=sys.stderr); _routines(pg, None); return
         # 按钮是开关:面板已开着再点就关了 ⇒ 先看面板在不在(面板里一定有「Needs input」)
         if not pg.evaluate(_JS_MISSION_OPEN):
-            _click(_btn(pg, "Mission control"), "Mission control"); time.sleep(1.2)
-        if flt and not _click_text(pg, flt, scope="Mission control"):
+            _click(_btn(pg, "Mission control"), "Mission control")
+            for _ in range(20):   # 面板滑出来要时间;固定睡 1.2s 时偶发「没有筛选项」(真机 2026-12-24)
+                if pg.evaluate(_JS_MISSION_OPEN): break
+                time.sleep(0.4)
+            else: _fail("点了 Mission control,面板没出来")
+        if flt and not any(_click_mission_filter(pg, flt) or time.sleep(0.5) for _ in range(6)):
             print(f"✗ Mission control 里没有筛选项『{flt}』(新版只有 {' / '.join(MISSION_FILTERS)})", file=sys.stderr); sys.exit(1)
         time.sleep(0.8)
-        print((pg.evaluate(_JS_MISSION_TEXT) or _txt(pg))[:1800])
+        t = pg.evaluate(_JS_MISSION_TEXT)
+        if t is None: _fail("读不到 Mission control 面板的内容")   # 旧实现拿整页文字顶替,看着像成功
+        print(t[:1800])
     finally: b.close();pw.stop()
 
 def connectors(search=None):
@@ -908,7 +947,7 @@ def context_graph(search=None):
         print(_main_text(pg)[:1500])
     finally: b.close();pw.stop()
 
-def context_memory():
+def context_memory(search=None):
     pw,b,pg=_page()
     try:
         _context_tab(pg, "Memories")
@@ -916,6 +955,11 @@ def context_memory():
         for _ in range(16):   # 记忆列表异步加载:先显示「Showing 0 of 0」再填充(真机 2026-12-17)
             if "Showing 0 of 0" not in t: break
             time.sleep(0.5); t = _main_text(pg)
+        if search:
+            import area_engine as ae
+            try:
+                ae.search(pg, search); t = _main_text(pg); ae.search(pg, "")
+            except ae.AreaError as e: _fail(str(e), e.code)
         print(t[:1500])
     finally: b.close();pw.stop()
 
@@ -1154,7 +1198,7 @@ _JS_PANE_EXPAND = """(name) => { const h=[...document.querySelectorAll('*')].fin
   if(!leaf) return 'no-section'; const t=leaf.closest('button,[role=button],[role=treeitem]')||leaf;
   if(t.getAttribute('aria-expanded')==='true') return 'open'; t.click(); return 'clicked' }"""
 
-_JS_HISTORY = """() => [...document.querySelectorAll('[data-automation-id=chat-history-item]')].map(e => ({
+_JS_HISTORY = """() => [...document.querySelectorAll('[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]')].map(e => ({
   title: (e.querySelector('.history-item-title')||e).innerText.trim(), active: e.getAttribute('aria-selected')==='true' }))"""
 
 def _fail(msg: str, code: int = 1) -> None:
@@ -1183,7 +1227,8 @@ def _clear_chat_search(pg) -> None:
     if box.count() and (box.first.input_value() or ""):
         box.first.fill(""); time.sleep(0.6)
 
-HISTORY_ITEM = "[data-automation-id=chat-history-item]"
+# 后一种 = 置顶 / 文件夹里的对话;漏了它,置顶过的对话就找不到(真机 2026-12-24)。两处选择器必须一致,有单测
+HISTORY_ITEM = "[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]"
 
 def _history(pg) -> list:
     return pg.evaluate(_JS_HISTORY)
@@ -1370,6 +1415,47 @@ def _context_tab(pg, name: str) -> None:
         _click(tab.first, name); time.sleep(1.0)
     if tab.first.get_attribute("aria-selected") != "true": _fail(f"点了 {name},标签没切过去")
 
+# 区名 → (左栏区, Customize 子页文字, URL 片段);子页到没到只看 URL
+AREA_ROUTES = {
+    "library": ("Library", None, "/my-stuff"), "routines": ("Routines", None, "/routines"),
+    "apps": ("Apps", None, "/apps"), "spaces": ("Spaces", None, "/spaces"), "feed": ("Feed", None, "/feed"),
+    "agents": ("Customize", "Agents", "/customize/agents"), "skills": ("Customize", "Skills", "/customize/skills"),
+    "flows": ("Customize", "Flows", "/customize/flows"), "plugins": ("Customize", "Plugins", "/customize/plugins"),
+    "connectors": ("Customize", "Connectors", "/customize/connections"),
+    "knowledge": ("Customize", "Knowledge", "/customize/knowledge"),
+    "brand": ("Customize", "Brand assets", "/customize/brand-kits"),
+}
+
+_JS_SUBPAGE = """n => { const e=[...document.querySelectorAll('button,a,[role=tab]')].find(x=>x.innerText.trim()===n
+  && x.getBoundingClientRect().width>0 && !x.closest('table')); if(e) e.click(); return !!e }"""
+
+
+def _goto_area(pg, area: str) -> None:
+    r = AREA_ROUTES.get(area.strip().lower())
+    if r is None:
+        _fail(f"没有『{area}』这个区;可选:{' | '.join(AREA_ROUTES)}", 2)
+    side, sub, frag = r
+    _nav(pg, side)
+    if sub:
+        for _ in range(10):
+            if pg.evaluate(_JS_SUBPAGE, sub): break
+            pg.wait_for_timeout(400)
+    for _ in range(20):
+        if frag in _href(pg): return
+        pg.wait_for_timeout(300)
+    _fail(f"没到 {area}(当前 {_href(pg)})")
+
+
+def area_cmd(c, a):
+    import area_engine as ae
+    if not a: _fail(f"{c} 要先给区名:{' | '.join(AREA_ROUTES)}", 2)
+    pw,b,pg=_page()
+    try:
+        _goto_area(pg, a[0]); ae.dispatch(pg, c, a[1:])
+    except ae.AreaError as e: _fail(str(e), e.code)
+    finally: b.close();pw.stop()
+
+
 def main():
     if len(sys.argv)<2: print(__doc__); return
     c=sys.argv[1]; a=sys.argv[2:]
@@ -1428,7 +1514,7 @@ def main():
     elif c=="connect": connect(a[0], int(a[1]) if len(a) > 1 else AUTH_WAIT_S)
     # My context
     elif c=="context-graph": context_graph(search=val("--search"))
-    elif c=="context-memory": context_memory()
+    elif c=="context-memory": context_memory(search=val("--search"))
     elif c=="refresh-graph": refresh_graph()
     # Customization
     elif c=="set-theme": set_theme(a[0])
@@ -1442,6 +1528,9 @@ def main():
     elif c=="clear-all-data": clear_all_data(yes=opt("--yes"))
     elif c=="routines": routines(search=val("--search"))
     elif c=="run-routine": run_routine(a[0], yes=opt("--yes"))
+    elif c in ("area","area-menu","area-do","area-toggle","favorite","rename"): area_cmd(c, a)
+    elif c in ("setting","incognito","chat-do","rename-chat","todos","calendar","feed-reply","connect-all"):
+        import quick_more; quick_more.dispatch(c, a)
     elif c=="eval": do_eval(a[0])
     elif c=="wait-idle": wait_idle(a[0] if a else 180)
     elif c=="wait-done": wait_done(int(a[0]) if a else 300)

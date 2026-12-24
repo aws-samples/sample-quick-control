@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-201%20(192%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-35%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.0.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-257%20(248%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-43%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.1.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
@@ -69,8 +69,11 @@
 
 ## ✨ 能干什么
 
-- ✅ **命令覆盖度:桌面端 60/63 · 网页 35/36** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
-- 🖥️ **桌面端 63 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
+- ✅ **命令覆盖度:桌面端 72/77 · 网页 49/50** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
+- 🖥️ **桌面端 77 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
+- 🧭 **任意区通用命令**：`area` / `area-menu` / `area-do` / `area-toggle` / `favorite` / `rename`，桌面 12 个区与网页版共用一份实现；只认完整名字，会改动或对外的菜单项（含 Quick 以后新增的）都要 `--yes`
+- 💬 **网页版也能聊天和创建**：`chat-send` 发消息等回复；`create agent|skill|flow|routine|analysis|research "<一句话>"` 直接建
+- 🗺️ **界面功能清单**：桌面端每个按钮、开关、菜单项都登记为「有命令」或「不做 + 原因」，Quick 以后多出来的会被点名 → [docs/ui-inventory.md](docs/ui-inventory.md)
 - 🔑 **连接器一条命令登录**：`connect "<名称>"` 把授权页开到你已登录的 Chrome，等到 Quick 显示已连接；真机两个连接器各约 23s
 - 🗣️ **自然语言触发**：Research 深度研究、一句话生成 App、Flows 定时任务、Chat agents
 - 🌐 **网页版 13 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses… 导航、搜索、筛选、排序、分页、创建、删除
@@ -231,11 +234,13 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | 脚本 | 作用 |
 |---|---|
-| `quick_ctl.py` | 桌面端 CDP 控制，**62 个命令**，端口 `:9333`。`settings-show` / `feed-sources` 只读；`set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` 已是目标值不点，否则改完回读。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
-| `chrome_as.py` | 网页版 CDP 控制，**36 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
+| `quick_ctl.py` | 桌面端 CDP 控制，**77 个命令**，端口 `:9333`。`settings-show` / `feed-sources` 只读；`set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` 已是目标值不点，否则改完回读。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
+| `chrome_as.py` | 网页版 CDP 控制，**50 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
 | `web_urls.py` | 网页版 URL 约定的**唯一来源**（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`） |
 | `web_ensure.py` | 网页通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
 | `pipeline_doctor.py` | 网页通道 + 内容流水线只读体检；单会话，JSON + 退出码 |
+| `area_engine.py` / `quick_more.py` / `web_chat.py` | 任意区通用引擎（两通道共用）/ 桌面零散动作（设置、待办、只填不发的回信草稿）/ 网页聊天与一句话创建 |
+| `../tools/ui_inventory.py` | 界面功能清单：`scan` 真机扫控件并点名没登记的；`--check` 不碰真机 |
 | `auth_browser.py` | 把 `https` 授权链接开到指定的 Chrome 配置（`show` / `open`）；`connect` 用它 |
 | `app_editor.py` | **共享原语库** —— 所有判据的唯一实现：版本号、会话面板展开、选择题反问检测、编辑会话标签认领、`elementFromPoint` 可点判据、确认按钮精确匹配、读已发布页 |
 | `app_fill.py` | `seed`（逐板块追加）/ `topup`（补空壳、报重复）/ `replace`（门户改了同步进 App） |
@@ -255,15 +260,16 @@ make mutate                # 变异验证：每条登记的变异都必须让对
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **201 项**（192 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
+四层，共 **257 项**（248 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
 - **单元**（`test_unit.py`、`test_web_ensure.py`）：13 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
+- **区域与清单**（`test_areas.py`）：会改动的菜单项要 `--yes`、行整名匹配、「还在加载」报错而不是当空表、清单不留条目名
 - **登录与接入**（`test_connect.py`）：Chrome 配置不静默切换、只收 `https`、连接器与对话整名匹配、接入不改深浅色
 - **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
 - **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
-- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、36 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
+- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、50 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-**变异测试**：`tests/mutations.ini` 35 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+**变异测试**：`tests/mutations.ini` 43 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
 
 > 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
@@ -273,7 +279,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **192 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 无真机层 | `-m "not realmachine"` | **248 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
 | 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 

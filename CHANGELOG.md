@@ -5,6 +5,31 @@
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-24
+
+**界面上的每个控件都有交代:有命令,或写明为什么不做;网页版能聊天、能一句话创建。**
+
+### Added
+- **界面功能清单** `tools/ui_inventory.py`(`scan` / `--check` / `report`):真机逐区扫出所有控件,对照 `tests/ui_inventory.json`,没登记的直接点名并退 1。命令覆盖度证明「写了的能用」,这张表证明「界面上有的都写了」。条目名、日程一律抹成 `<名字>` / `<日程>`。
+- **任意区通用命令**(桌面与网页同一份 `scripts/area_engine.py`):`area` 列表 / 搜索 / 排序、`area-menu`、`area-do`、`area-toggle`、`favorite`、`rename`。菜单项默认拒绝:不在只读名单里的(含以后新增的)都要 `--yes`;只认完整名字,重名拒绝;删除要等到确认框写着这个名字才点,点完回读。菜单项中英文都认。
+- **网页版聊天**:`chat-send` `chat-read` `chat-new` `chat-stop` `chat-list` `chat-open` `chat-delete`。
+- **网页版一句话创建**:`create agent|skill|flow|routine|analysis|research "<描述>"`。
+- 桌面端:`setting`(14 项:时区 / 默认 agent / 语音 / 通知 / 并行数 / 防睡眠…)、`incognito`、`rename-chat`、`chat-do`、`todos`、`calendar`、`feed-reply`(只填草稿,不发送)、`connect-all --yes`、`context-memory --search`。
+
+### Fixed
+- 🔴 **置顶或放进文件夹的对话找不到**:它们是另一种节点,`list-chats` / `open-chat` / `delete-chat` 一直漏掉。
+- `create-space` 偶发「未找到命名框」:入口「创建」按包含匹配,最近对话里有「创建 Quick 应用程序」这类标题时点到的是那条对话 ⇒ 改为文字整个相等;没弹框就再点。
+- `delete-space` 改用通用引擎认行、读菜单:旧实现菜单读得太早,偶发「没找到删除项」。
+- `mission --filter "Needs input"` 在有待处理项时报「没有筛选项」:按钮文字带计数(「Needs input 3」)⇒ 允许后跟数字;读不到面板时报错,不再拿整页文字冒充。
+- 信息流停在 To-dos 或 Calendar 标签时 `feed` / `feed-done` 读到空:Quick 会记住上次的标签 ⇒ 进区一律切回默认标签(资料库、空间同理)。
+- 网页版 `click` / `open` 等的包含匹配不再落到历史对话标题上(标题里什么字都可能有),历史对话只接受完全相等。
+- `publish-app` 在当前版本已发布时报「找不到菜单」:版本控件此时写作「版本 9 (已发布)」⇒ 认得它,并直说「没有要发布的改动」退 0。
+- 刚建完空间就 `rename` 偶发找不到输入框(列表自己重画,把弹框冲掉)⇒ 重开一次;置顶 / 取消置顶改为等菜单翻面才报成功。
+- `set-effort` 帮助不再写已经没有的 `Off` 档。
+
+### Changed
+- 变异 35 → 43 条。
+
 ## [3.0.0] - 2026-12-24
 
 **连接器一条命令登录,黑色主题不再闪白,桌面命令在 Quick 1.2.5120 上重验 60/63。**

@@ -18,10 +18,10 @@ description: 程序化控制本机 macOS 上的 Amazon Quick——桌面端（El
 
 ## 前提
 
-- 以软链接安装:`~/.claude/skills/amazon-quick-control` → 仓库 clone 处(如 `~/Code/sample-quick-control`);改代码即时生效。安装见 [README.md](./README.md)「Installation」/ [README.zh-CN.md](./README.zh-CN.md)「安装」。
+- 以软链接安装:`~/.claude/skills/amazon-quick-control` → 仓库 clone 处;改代码即时生效。见 [README](./README.zh-CN.md)。
 - 本机已装 `/Applications/Amazon Quick.app` 且已登录;一律 `uv run --with playwright`。
 - 新机器首次:`uv run --with playwright python -m playwright install chromium`。
-- 网页版首次:`export QUICK_WEB_ACCOUNT=<你的 Quick 账户名>`(或 `QUICK_WEB_REGION` / 整体覆盖 `QUICK_WEB_BASE`,唯一来源 `scripts/web_urls.py`)→ `uv run python web_ensure.py ensure`(起 CDP 实例,幂等)→ `login`(**在弹出窗口里人工登录**,不自动登录)。之后会话持久,日常只需 `ensure`。未登录页特征可用 `QUICK_UNAUTH_MARKERS` 覆盖。
+- 网页版首次:`export QUICK_WEB_ACCOUNT=<你的 Quick 账户名>`(或 `QUICK_WEB_REGION` / 整体覆盖 `QUICK_WEB_BASE`,唯一来源 `scripts/web_urls.py`)→ `uv run python web_ensure.py ensure`(起 CDP 实例,幂等)→ `login`(**在弹出窗口里人工登录**)。之后会话持久,日常只需 `ensure`。未登录页特征可用 `QUICK_UNAUTH_MARKERS` 覆盖。
 
 ## 快速开始
 
@@ -85,12 +85,14 @@ make doctor APP=<app_id>       # 网页通道 + 流水线只读体检(Quick 改�
 | 消息操作 | `msg-copy` `msg-reply` `msg-edit` `msg-react` | 回复上 = Copy / Add reaction / Speak message;用户消息上 = Copy / Reply in thread / Edit message。找不到退 1 |
 | 登录连接器 | `connect "<完整名>" [超时秒]` | 截下授权链接,开到**日常 Chrome**(有登录态),等面板变成已连接;已登录直接退 0,超时退 3。换浏览器:`QUICK_AUTH_USER_DATA_DIR` / `QUICK_AUTH_PROFILE`;单独开链接:`auth_browser.py open <https>` |
 | 数据面板 | `connectors` `list-folders` `refresh-connections` `add-folder-dialog` | 右侧「All data and apps」面板,读完关回去;🔴 面板里的「Delete knowledge graph」永不点(`PANE_NEVER_CLICK`) |
+| **任意区** | `area <区> [--search][--sort]` `area-menu` `area-do <区> "<名>" "<菜单项>" [--yes]` `area-toggle` `favorite` `rename` | 区 = library routines apps spaces feed agents skills flows plugins connectors knowledge brand;网页版同名命令(同一份 `area_engine.py`)。只认完整名字;改动 / 对外的菜单项要 `--yes`,除删除外弹窗不替你确认;菜单项中英文都认 |
+| 零散 | `incognito on\|off` `rename-chat` `chat-do` `todos [add\|done\|delete]` `calendar` `feed-reply` `connect-all --yes` `setting ["<名>" [<值>]]` | `feed-reply` 只填草稿**不发送**;`connect-all` 是真实授权;`setting` = 语音 / 通知 / 时区 / 并行数等 14 项 |
 | 已退役(退 4) | `task-list` `session-tabs` `msg-more` `remove-folder` `set-feed-interval` `clear-all-data` | 新版无入口,不猜 |
-| 记忆 | `context-graph [--search]` `context-memory` `refresh-graph` | My context 两个标签每次显式选(状态跨命令保留) |
+| 记忆 | `context-graph [--search]` `context-memory [--search]` `refresh-graph` | My context 两个标签每次显式选(状态跨命令保留) |
 | 个性化 | `settings-show`(只读 JSON) `set-theme <Light\|Dark\|System>` `set-send-key <Enter\|Cmd+Enter\|Ctrl+Enter>` `set-browser <名>` `set-response-pref "<文本>"` `feed-sources`(只读) `toggle-feed-source <名> [on\|off]` | Settings 子页 Appearance / General / Chat + Feed「More feed actions → Feed settings」。已是目标值不点,改完回读;选项按「完全相等 → 唯一前缀」对,对不上退 2。`set-feed-interval` / `clear-all-data` 新版已无 ⇒ 退 4 |
 | 逃生舱 | `click "<文字>"` `click-role "<label>"` `eval "<js>"` `wait-idle` | |
 
-桌面端 UI 2026-12-15 按新版逐区复验(导航 / feed / mission / routines / 设置 / 记忆 / 连接器,只读,各 2–4s);2026-12-16 个性化与模型命令真机往返验证(改 → 回读 → 改回)。地址判断用 `location.href`,不用 `pg.url`(SPA 内跳转后会滞后)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。**接入 `:9333` 一律 `no_defaults=True`**(否则 Playwright 强制浅色,Quick 黑白闪)。**逐条覆盖度**:`docs/coverage.md`(`tools/cmd_coverage.py`;CI 核对命令清单 / 帮助 / 登记表一致,`--strict` 要求每条在当前 Quick 版本上验过)。
+地址判断用 `location.href`,不用 `pg.url`(SPA 内跳转后会滞后)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。**接入 `:9333` 一律 `no_defaults=True`**(否则 Playwright 强制浅色,闪白)。**界面上有没有漏做的**:`docs/ui-inventory.md`(`tools/ui_inventory.py scan`,新按钮会被点名)。**逐条覆盖度**:`docs/coverage.md`(`tools/cmd_coverage.py`;CI 核对命令清单 / 帮助 / 登记表一致,`--strict` 要求每条在当前 Quick 版本上验过)。
 
 ### 桌面 vs 网页:谁能做什么
 
@@ -111,9 +113,13 @@ $C goto spaces            # 13 区(`chrome_as.AREAS`):feed/mystuff/spaces/resear
 $C wait-text "创建空间" 15 | dump quicksight | list quicksight
 $C view card | filter mine | search "财务" | sort "名称" | page next | tab "库"
 $C open "<资产名>" | open-menu "<资产名>"
+$C area <区> [--search 词] | area-menu / area-do / area-toggle / favorite / rename   # 同桌面端
+$C chat-list | chat-open "<标题>" | chat-read | chat-new | chat-stop
 $C help | user-menu | toggle-nav | open-chat | chat-search | more-menu | dismiss-banner
 # 写(⚠️ 生产资产)
 $C create-space "<名>" | delete-space "<名>" --confirm | delete-app "<完整名字>" --confirm
+$C chat-send "<文本>" [--no-wait] | chat-delete "<完整标题>" --confirm
+$C create <agent|skill|flow|routine|analysis|research> "<描述>"   # 一句话创建;反问就 chat-send 接着答
 $C create-app "<描述>"                 # 新开标签走「创建」会话,打印 app_id=…(沙盒实测 49s)
 $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-app --app <id> | share-app "<alias>" --app <id>
                                       # App 写命令一律 --app:按 id 精确找编辑会话,不再作用于「第一个标签」
@@ -182,6 +188,7 @@ $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-a
 | `quick_ctl.py` | 桌面端全量驱动 |
 | `web_ensure.py` | 网页版 CDP Chrome 就绪层(ensure/status/doctor/login/restart) |
 | `chrome_as.py` | 网页版导航/读/建删空间/建发布共享 App |
+| `area_engine.py` / `quick_more.py` / `web_chat.py` | 任意区通用引擎(两通道共用)/ 桌面零散动作 / 网页聊天与创建 |
 | `app_editor.py` | **App 编辑器共享原语**(版本号判据、可点判据、自动确认、等落地、读已发布页)——灌内容类脚本的唯一实现 |
 | `app_fill.py` | 板块灌进 App:`seed` / `topup` / `replace`;未全部确认时退出码 3 |
 | `app_feed_parts.py` | `split`(按 h3 切超长板块)/ `check`(校验 `_ORDER.json`)/ `feed`(图文分条灌) |

@@ -17,6 +17,30 @@
   "result": "pass",
   "how": "auto:read"
  },
+ "desktop:area": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:area-do": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:area-menu": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:area-toggle": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
  "desktop:artifacts": {
   "date": "2026-12-24",
   "app": "1.2.5120",
@@ -24,6 +48,18 @@
   "how": "auto:read"
  },
  "desktop:attach": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:calendar": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:chat-do": {
   "date": "2026-12-24",
   "app": "1.2.5120",
   "result": "pass",
@@ -102,17 +138,36 @@
   "result": "pass",
   "how": "auto:chat"
  },
+ "desktop:favorite": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
  "desktop:feed": {
   "date": "2026-12-24",
   "app": "1.2.5120",
   "result": "pass",
   "how": "auto:read"
  },
+ "desktop:feed-reply": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "manual",
+  "note": "写进真实邮件卡的回复框后丢弃,未发送"
+ },
  "desktop:feed-sources": {
   "date": "2026-12-24",
   "app": "1.2.5120",
   "result": "pass",
   "how": "auto:read"
+ },
+ "desktop:incognito": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
  },
  "desktop:list-chats": {
   "date": "2026-12-24",
@@ -216,6 +271,12 @@
   "result": "moved",
   "how": "auto:moved"
  },
+ "desktop:rename-chat": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:chat"
+ },
  "desktop:routines": {
   "date": "2026-12-24",
   "app": "1.2.5120",
@@ -300,6 +361,12 @@
   "result": "pass",
   "how": "auto:roundtrip"
  },
+ "desktop:setting": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
+ },
  "desktop:settings": {
   "date": "2026-12-24",
   "app": "1.2.5120",
@@ -329,6 +396,12 @@
   "app": "1.2.5120",
   "result": "moved",
   "how": "auto:moved"
+ },
+ "desktop:todos": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
  },
  "desktop:toggle-feed-source": {
   "date": "2026-12-24",
@@ -361,211 +434,295 @@
   "how": "auto:roundtrip"
  },
  "web:app-edit": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:approve-prompts": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:area": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:area-do": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:area-menu": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "web:area-toggle": {
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:buttons": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
+ },
+ "web:chat-delete": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:chat-list": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:chat-new": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:chat-open": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:chat-read": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
  },
  "web:chat-search": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
+ },
+ "web:chat-send": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:chat-stop": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
  },
  "web:click": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
+ "web:create": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
  "web:create-app": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:create-space": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:delete-app": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:delete-space": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:dismiss-banner": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:dump": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:eval": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:evalf": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
+ "web:favorite": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
  "web:fill": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:filter": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:find": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:goto": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:help": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "moved",
   "how": "auto:moved"
  },
  "web:list": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:more-menu": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:open": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:open-chat": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:open-menu": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:page": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:publish-app": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:rename": {
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:asset"
  },
  "web:screenshot": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:search": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:sort": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:state": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:tab": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:tabs": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:toggle-nav": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:user-menu": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:view": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"
  },
  "web:wait-text": {
-  "date": "2026-12-17",
+  "date": "2026-12-24",
   "app": "web",
   "result": "pass",
   "how": "auto:read"

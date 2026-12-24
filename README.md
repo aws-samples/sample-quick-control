@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-201%20(192%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-35%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.0.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-257%20(248%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-43%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.1.0-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
 
@@ -72,8 +72,11 @@ The full path from nothing to a drivable web channel — including the **human g
 
 ## ✨ What it can do
 
-- ✅ **Command coverage: desktop 60/63 · web 35/36** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
-- 🖥️ **63 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
+- ✅ **Command coverage: desktop 72/77 · web 49/50** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
+- 🖥️ **77 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
+- 🧭 **One set of commands for every area**: `area` / `area-menu` / `area-do` / `area-toggle` / `favorite` / `rename` work on 12 desktop areas and on the web, from one implementation. Rows match by full name only, and any menu item that changes or shares something needs `--yes` — including items Quick adds later
+- 💬 **Chat and create on the web**: `chat-send` sends and waits for the reply; `create agent|skill|flow|routine|analysis|research "<one sentence>"` builds it
+- 🗺️ **UI inventory**: every desktop button, switch and menu item is registered as "has a command" or "not done, and why"; a control that Quick adds later is reported by name → [docs/ui-inventory.md](docs/ui-inventory.md)
 - 🔑 **Connector sign-in in one command**: `connect "<name>"` opens the authorization page in the Chrome where you are already signed in and waits until Quick shows it connected (about 23 s each on two real connectors)
 - 🗣️ **Natural-language triggers**: Research deep dives, one-sentence app generation, scheduled Flows, chat agents
 - 🌐 **13 web areas**: Feed / Routines / Spaces / Dashboards / Research / Agents / Flows / Analyses … navigate, search, filter, sort, paginate, create, delete
@@ -235,8 +238,10 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | Script | What it does |
 |---|---|
-| `quick_ctl.py` | Desktop CDP control, **62 commands**, port `:9333`. `settings-show` / `feed-sources` are read-only; `set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` skip the click when the value is already right and read it back otherwise. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
-| `chrome_as.py` | Web CDP control, **36 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
+| `quick_ctl.py` | Desktop CDP control, **77 commands**, port `:9333`. `settings-show` / `feed-sources` are read-only; `set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` skip the click when the value is already right and read it back otherwise. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
+| `chrome_as.py` | Web CDP control, **50 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
+| `area_engine.py` / `quick_more.py` / `web_chat.py` | Engine shared by both channels for any list area / extra desktop actions (settings, to-dos, reply drafts that are never sent) / web chat and one-sentence creation |
+| `../tools/ui_inventory.py` | UI inventory: `scan` walks the live desktop app and names unregistered controls; `--check` runs offline |
 | `auth_browser.py` | Open an `https` authorization link in a chosen Chrome profile (`show` / `open`); used by `connect` |
 | `web_urls.py` | **Single source** of the web URL convention (`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`) |
 | `web_ensure.py` | Bring-up and self-healing for the web channel: `ensure` / `status` / `login` / `doctor` / `restart` |
@@ -259,15 +264,16 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **201 tests** in total (192 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+Four layers, **257 tests** in total (248 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
 - **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
+- **Areas and inventory** (`test_areas.py`): mutating menu items need `--yes`, whole-name rows, "still loading" is an error rather than an empty list, no item names in the inventory
 - **Sign-in and attach** (`test_connect.py`): the Chrome profile never switches silently, only `https` links, whole-name matching for connectors and chats, attaching never overrides the color scheme
 - **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
 - **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
-- **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 36 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
+- **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 50 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-**Mutation testing**: `tests/mutations.ini` registers 35 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+**Mutation testing**: `tests/mutations.ini` registers 43 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
 
 > Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
@@ -277,7 +283,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **192 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| No-real-machine layer | `-m "not realmachine"` | **248 passed / 0 skipped** — any skip here means a guardrail was silenced |
 | Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 
