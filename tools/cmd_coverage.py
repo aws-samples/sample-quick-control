@@ -522,7 +522,7 @@ def run_chat(data: dict) -> int:
 def run_web_chat(q: "Seq") -> None:
     """网页聊天 + 一句话创建(建一个探针技能)。结束时把本次新增的、内容里有探针标记的对话都删掉。"""
     tag = "QCPROBEW-" + dt.datetime.now().strftime("%m%d%H%M")
-    before = set(q.step("chat-list", "chat-list").split("\n"))
+    before = {r["id"] for r in web_chats(q)}
     q.step("chat-new", "chat-new", expect="✓")
     out = q.step("chat-send", "chat-send", f"{tag} 只回复 17*23 的结果", "--json", expect=r'"reply": "391')
     cid = _json_tail(out).get("conversation", "")
@@ -552,12 +552,18 @@ def run_web_chat(q: "Seq") -> None:
 
 def clean_web_chats(q: "Seq", before: set, tags: tuple) -> None:
     """删掉 before 之后新出现、且内容里读到探针标记的对话;读不到标记的不碰。"""
-    for title in [t for t in q.step("chat-list", "chat-list").split("\n") if t and t not in before]:
-        q.step("chat-open", "chat-open", title, expect="✓")
-        text = q.step("chat-read", "chat-read")
-        if any(t in text for t in tags):
-            q.step("chat-delete", "chat-delete", title, rc=2)                    # 没 --confirm ⇒ 拒绝
-            q.step("chat-delete", "chat-delete", title, "--confirm", expect="✓ 已删除")
+    for r in web_chats(q):
+        if r["id"] in before:
+            continue
+        q.step("chat-open", "chat-open", r["id"], expect="✓")
+        text = q.step("chat-read", "chat-read").lower()       # 技能名是小写的标记,按原样比会漏删(真机 2026-12-24 留下两个对话)
+        if any(t.lower() in text for t in tags):
+            q.step("chat-delete", "chat-delete", r["title"], rc=2)                    # 没 --confirm ⇒ 拒绝
+            q.step("chat-delete", "chat-delete", r["title"], "--confirm", expect="✓ 已删除")
+
+
+def web_chats(q: "Seq") -> list[dict]:
+    return json.loads((re.findall(r"^\[.*\]$", q.step("chat-list", "chat-list", "--json"), re.M) or ["[]"])[-1])
 
 
 def run_web_bi(q: "Seq") -> None:
@@ -596,7 +602,7 @@ def run_asset(data: dict) -> int:
     run_web_bi(q)
     run_web_space(q)
     run_web_chat(q)
-    chats = set(q.step("chat-list", "chat-list").split("\n"))
+    chats = {r["id"] for r in web_chats(q)}
     # 探针 App:名字带时间戳,建完立刻按完整名字删(确认框点名回读)。删失败 ⇒ 记 fail,登记表里看得见,要人工清
     probe_app = "QCPROBE-app-" + dt.datetime.now().strftime("%m%d%H%M")
     q.step("create-app", "create-app",

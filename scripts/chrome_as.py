@@ -45,7 +45,7 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
 
 ━━━ 网页版聊天与创建(web_chat.py) ━━━
   chat-new / chat-read / chat-stop             新对话 / 读当前对话 / 停止生成
-  chat-list / chat-open "<完整标题>" / chat-delete "<完整标题>" --confirm
+  chat-list / chat-open "<完整标题>"|<id> / chat-delete "<完整标题>" --confirm
   chat-send "<文本>" [--no-wait]               在当前网页对话里发送,等回复并打印
   chat-attach <文件>                           给下一条消息带上本地文件
   chat-export [路径] [--with-tools]            把当前对话写成 Markdown 文件

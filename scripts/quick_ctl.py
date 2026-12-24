@@ -22,7 +22,7 @@
 
 ━━━ 历史/会话 ━━━
   list-chats                 列出左侧 Recents 历史对话
-  open-chat "<关键词>"       按标题打开历史对话(完整标题优先,否则唯一包含;有歧义退 2)
+  open-chat "<关键词>"|<id>  按标题打开历史对话(完整标题优先,否则唯一包含;有歧义退 2)。同名时用 list-chats --json 里的 id
   delete-chat "<完整标题>"|--current --yes   删除历史对话(不可逆;只认完整标题或当前打开的那个,删后回读)
   search-chats "<词>"        搜索对话,打印命中标题(结束时清掉搜索词)
   export [路径] [--with-tools]   把当前对话写成 Markdown 文件(PDF 走系统保存框,做不了)
@@ -121,7 +121,7 @@
 import sys, os, re, time, json, subprocess
 
 import cli_guard
-from chat_dom import JS_MSGS, as_turns, export_markdown, reply_to
+from chat_dom import CHAT_ROW, CONV_ID, JS_CHATS, JS_MSGS, as_turns, export_markdown, reply_to, switch_chat
 from cli_guard import EXIT_RETRY
 
 PORT = os.environ.get("QUICK_CDP_PORT", "9333")
@@ -508,19 +508,24 @@ def list_chats(as_json=False):
     try:
         _clear_chat_search(pg)
         items = [h["title"] for h in _history(pg)]
-        if as_json: print(json.dumps(list(dict.fromkeys(items)), ensure_ascii=False)); return
+        if as_json: print(json.dumps(pg.evaluate(JS_CHATS), ensure_ascii=False)); return   # 带 id:同名对话靠它区分
         print("\n".join(dict.fromkeys(items)) if items else "(无历史对话)")
     finally: b.close();pw.stop()
 
 def open_chat(kw):
     pw,b,pg=_page()
     try:
-        t = _pick_history(pg, kw, exact_only=False)
-        row = _history_row(pg, t)
-        _click(row, t); time.sleep(1.0)
-        if not any(h["active"] and h["title"] == t for h in _history(pg)):
-            _fail(f"点了『{t}』,但它没有成为当前对话")
-        print(f"✓ 打开『{t}』")
+        by_id = bool(CONV_ID.fullmatch(kw))
+        t = kw if by_id else _pick_history(pg, kw, exact_only=False)
+        if by_id: _clear_chat_search(pg)
+        hit = [r for r in pg.evaluate(JS_CHATS) if (r["id"] if by_id else r["title"]) == t]
+        if len(hit) != 1 or not hit[0]["id"]:
+            _fail(f"『{t}』对应的对话有 {len(hit)} 个(应为 1)" + "".join(f"\n  {r['id']}  {r['title']}" for r in hit)
+                  + ("\n同名的用上面的 id 打开" if len(hit) > 1 else ""), 2)
+        row = pg.locator(f"[data-conv-id='{hit[0]['id']}']").first
+        if not switch_chat(pg, hit[0]["id"], lambda: _click(row, hit[0]["title"])):
+            _fail(f"点了『{hit[0]['title']}』,20 秒内没等到它的内容", EXIT_RETRY)
+        print(f"✓ 打开『{hit[0]['title']}』")
     finally: b.close();pw.stop()
 
 def delete_chat(kw, yes=False):
@@ -1270,7 +1275,7 @@ def _clear_chat_search(pg) -> None:
         box.first.fill(""); time.sleep(0.6)
 
 # 后一种 = 置顶 / 文件夹里的对话;漏了它,置顶过的对话就找不到(真机 2026-12-24)。两处选择器必须一致,有单测
-HISTORY_ITEM = "[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]"
+HISTORY_ITEM = CHAT_ROW
 
 def _history(pg) -> list:
     return pg.evaluate(_JS_HISTORY)

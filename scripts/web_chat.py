@@ -15,7 +15,7 @@ import sys
 import time
 
 import area_engine as ae
-from chat_dom import JS_MSGS, as_turns, export_markdown, reply_to
+from chat_dom import CHAT_ROW, CONV_ID, JS_CHATS, JS_MSGS, as_turns, export_markdown, reply_to, switch_chat
 from cli_guard import EXIT_RETRY
 from web_urls import WEB_BASE
 
@@ -217,7 +217,7 @@ def _research(pg, goal: str) -> None:
     _die("点了「开始研究」,60s 内没有离开填写页")
 
 
-HISTORY = "[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]"
+HISTORY = CHAT_ROW
 JS_TITLES = f"""() => [...document.querySelectorAll('{HISTORY}')]
   .map(e => (e.querySelector('.history-item-title') || e).innerText.trim())"""
 
@@ -306,15 +306,19 @@ def dispatch(pg, c: str, a: list[str]) -> None:
     elif c == "chat-list":
         open_chat_page(pg)
         ts = titles(pg)
-        print(json.dumps(ts, ensure_ascii=False) if "--json" in a else "\n".join(ts) or "(35 秒内没读到任何历史对话)")
+        print(json.dumps(pg.evaluate(JS_CHATS), ensure_ascii=False) if "--json" in a else "\n".join(ts) or "(35 秒内没读到任何历史对话)")
     elif c == "chat-open":
         open_chat_page(pg)
-        _history_row(pg, a[0]).click()
-        for _ in range(20):
-            pg.wait_for_timeout(500)
-            if conversation(pg):
-                break
-        print(f"✓ 打开『{a[0]}』 conversation={conversation(pg)}")
+        ts = titles(pg)
+        rows = pg.evaluate(JS_CHATS)
+        hit = [r for r in rows if r["id"] == a[0]] if CONV_ID.fullmatch(a[0]) else [r for r in rows if r["title"] == a[0]]
+        if len(hit) != 1 or not hit[0]["id"]:
+            same = "".join(f"\n  {r['id']}  {r['title']}" for r in hit)
+            _die(f"『{a[0]}』对应的对话有 {len(hit)} 个(应为 1;读到 {len(ts)} 条)" + (f";用 id 打开:{same}" if same else ";先跑 chat-list"), 2)
+        row = pg.locator(f"[data-conv-id='{hit[0]['id']}']").first
+        if not switch_chat(pg, hit[0]["id"], lambda: row.evaluate("e => e.click()")):
+            _die(f"点了『{hit[0]['title']}』,20 秒内没等到它的内容", 5)
+        print(f"✓ 打开『{hit[0]['title']}』 conversation={hit[0]['id']}")
     elif c == "chat-delete":
         if "--confirm" not in a:
             _die("删除对话不可恢复,需加 --confirm", 2)

@@ -117,7 +117,7 @@ $C wait-text "创建空间" 15 | dump quicksight | list quicksight
 $C view card | filter mine | search "财务" | sort "名称" | page next | tab "库"
 $C open "<资产名>" | open-menu "<资产名>"
 $C area <区> [--search 词] | area-menu / area-do / area-toggle / favorite / rename   # 同桌面端
-$C chat-list | chat-open "<标题>" | chat-read | chat-new | chat-stop | chat-export [路径]
+$C chat-list | chat-open "<标题|id>" | chat-read | chat-new | chat-stop | chat-export [路径]
 $C dashboard "<名>" [--sheet "<表>"] | dashboard-pdf "<名>" [路径] | dataset "<名>"   # 报表文字 / 存 PDF / 列清单
 $C help | user-menu | toggle-nav | open-chat | chat-search | more-menu | dismiss-banner
 # 写(⚠️ 生产资产)

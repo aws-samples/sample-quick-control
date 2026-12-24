@@ -20,6 +20,34 @@ JS_CATCH = r"""() => { const o = URL.createObjectURL; window.__qcx = null;
   window.__qcr = () => { URL.createObjectURL = o; delete window.__qcx; delete window.__qcr; }; }"""
 
 
+CHAT_ROW = "[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]"
+JS_CHATS = f"""() => [...document.querySelectorAll('{CHAT_ROW}')].map(e => ({{ id: e.getAttribute('data-conv-id') || '',
+  title: (e.querySelector('.history-item-title') || e).innerText.trim() }}))"""
+CONV_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def arrived(want: str, active: str, before: list, now: list, prev: list, was_active: bool) -> bool:
+    """切到 want 这个对话、且正文已换成它的了吗:选中行是它 · 有消息 · 不是切换前那批 · 连续两次相同。纯函数,有单测。"""
+    return active == want and bool(now) and now == prev and (was_active or now != before)
+
+
+def switch_chat(pg, conv_id: str, click, tries: int = 50) -> bool:
+    """点开一条历史对话并等正文换完。只看「地址里有对话 id」不行:切换前本来就有旧 id,紧接着的 read 会读到上一个对话(真机 2026-12-24)。"""
+    js = """() => { const a = document.querySelector('[data-conv-id][aria-selected=true]'); return a ? a.getAttribute('data-conv-id') : '' }"""
+
+    def seen() -> list:
+        return [[m["id"], m["mine"], m["text"][:80]] for m in pg.evaluate(JS_MSGS)]
+    was_active, before, prev = pg.evaluate(js) == conv_id, seen(), None
+    click()
+    for _ in range(tries):
+        pg.wait_for_timeout(400)
+        now = seen()
+        if arrived(conv_id, pg.evaluate(js), before, now, prev, was_active):
+            return True
+        prev = now
+    return False
+
+
 def reply_to(sent: str, msgs: list[dict]) -> str:
     """最后一条我发的消息之后的回复正文;那条不是刚发的 ⇒ 空。纯函数,有单测。
     注意:上一条被停止时,Quick 可能在这次回复里把上一条也补写完(真机 2026-12-24)—— 那是它真的这么答的。"""

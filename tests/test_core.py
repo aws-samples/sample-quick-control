@@ -207,3 +207,14 @@ def test_playwright_error_becomes_one_line():
     msg = "Locator.evaluate: Timeout 30000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\")\n"
     assert g.brief(Exception(msg)) == 'Locator.evaluate: Timeout 30000ms exceeded.(waiting for get_by_role("button"))'
     assert g.brief(Exception("")) == "Exception"
+
+
+def test_open_chat_waits_for_the_new_conversation():
+    """切换前地址里就有旧 id:选中行没换、或正文还是旧的那批,都不算打开。"""
+    old, new = [["m1", True, "旧"]], [["m9", True, "新"]]
+    assert not cd.arrived("B", "A", old, old, old, False)      # 还停在旧对话
+    assert not cd.arrived("B", "B", old, old, old, False)      # 行已选中,正文没换
+    assert not cd.arrived("B", "B", old, [], [], False)        # 清空了,还没到
+    assert not cd.arrived("B", "B", old, new, old, False)      # 刚到,还没稳定
+    assert cd.arrived("B", "B", old, new, new, False)
+    assert cd.arrived("A", "A", old, old, old, True)           # 本来就开着它
