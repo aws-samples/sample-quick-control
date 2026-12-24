@@ -17,6 +17,7 @@ for d in ("tools", "scripts"):
 import area_engine as ae  # noqa: E402
 import chat_dom as cd  # noqa: E402
 import quick_chat as qc  # noqa: E402
+import quick_ctl as q  # noqa: E402
 import ui_inventory as ui  # noqa: E402
 import web_bi as wb  # noqa: E402
 
@@ -108,6 +109,32 @@ def test_approvals_list_only_what_waits_for_a_person(page):
       <section><p>Allow tool X?</p><button>Deny</button><button aria-label="Open in chat: 对话甲">o</button></section>
       <section><p>Done</p><button aria-label="Open in chat: 对话乙">o</button></section></div>""")
     assert qc.approval_lines(page.evaluate(qc.JS_APPROVALS)) == ["对话甲\tAllow tool X?"]
+
+
+MISSION = """<button data-automation-id="nav-mission-control-popover" aria-expanded="false" onclick="flip()">m</button><div id="h"></div><script>
+  let on = %s;   // Quick 记住的筛选
+  const btn = document.querySelector('button'), h = document.getElementById('h');
+  const row = (t, b) => `<section><p>${t}</p>${b}<button aria-label="Open in chat: ${t}">o</button></section>`;
+  function draw() { h.innerHTML = btn.ariaExpanded !== 'true' ? '' : `<div role="dialog"><button data-testid="mc-popover-header">Mission control</button>
+    <button aria-pressed="${!on}" onclick="on=false;draw()">All</button><button aria-pressed="${on}" onclick="on=!on;draw()">Needs input 1</button>
+    ${row('waiting', '<button>Deny</button>')}${on ? '' : row('finished', '')}</div>`; }
+  function flip() { btn.ariaExpanded = String(btn.ariaExpanded !== 'true'); draw(); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && btn.ariaExpanded === 'true') flip(); });
+</script>"""
+
+
+@pytest.mark.parametrize("already_open", [False, True])
+@pytest.mark.parametrize("remembered", ["false", "true"])
+def test_mission_reads_the_asked_filter_whatever_state_it_was_left_in(page, capsys, already_open, remembered):
+    """按钮和筛选项都是开关:已开着 / 已选中时再点会关掉 / 变回 All。"""
+    page.set_content(MISSION % remembered)
+    if already_open:
+        page.evaluate("() => flip()")
+    assert "finished" not in q.open_mission(page, "Needs input").inner_text()
+    assert "finished" in q.open_mission(page, "All").inner_text()
+    qc.approvals(page)
+    assert capsys.readouterr().out == "waiting\twaiting\n"
+    assert page.locator("[role=dialog]").count() == 0          # 用完关掉
 
 
 def test_inventory_scan_hides_names_inside_rows(page):

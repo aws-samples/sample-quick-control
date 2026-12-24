@@ -872,31 +872,41 @@ def run_agent(name, text=None):
         print(reply_to(text, _wait_idle(pg)) or _fail("生成结束了,但没有出现新的回复"))
     finally: b.close();pw.stop()
 
-def _click_mission_filter(pg, flt: str) -> bool:
-    """有待处理项时按钮文字带计数(「Needs input 3」),按「名字 + 可选数字」认(同左栏未读徽标)。"""
-    b = pg.get_by_role("button", name=nav_name_re(flt)).or_(pg.get_by_role("tab", name=nav_name_re(flt))).or_(
-        pg.get_by_role("radio", name=nav_name_re(flt)))
-    if not b.count(): return False
-    b.last.evaluate("e => e.click()"); return True
+MISSION_BTN = "[data-automation-id=nav-mission-control-popover]"
+MISSION_POP = "[role=dialog]:has([data-testid=mc-popover-header])"
+
+def open_mission(pg, flt: str = "All"):
+    """打开 Mission control 浮层并切到 flt,返回浮层。
+
+    按钮和筛选项都是开关,Quick 还会记住上次的筛选:已经开着 / 已经选中时再点,就关掉 / 变回 All
+    (真机 2026-12-24)⇒ 先看状态再点,点完回读。"""
+    btn, pop = pg.locator(MISSION_BTN).first, pg.locator(MISSION_POP).last
+    if not btn.count(): _fail("左栏没有 Mission control 按钮", EXIT_MOVED)
+    for _ in range(3):
+        if btn.get_attribute("aria-expanded") != "true": btn.evaluate("e => e.click()")
+        try: pop.wait_for(state="visible", timeout=3000); break
+        except Exception: continue   # 正好在关的动画里 ⇒ 再看一次状态
+    else: _fail("点了 Mission control,浮层没有打开")
+    tab = pop.locator("button[aria-pressed]").filter(has_text=nav_name_re(flt)).first   # 有待处理项时带计数「Needs input 3」
+    try: tab.wait_for(state="visible", timeout=3000)
+    except Exception: _fail(f"Mission control 里没有筛选项『{flt}』(只有 {' / '.join(MISSION_FILTERS)})")
+    if tab.get_attribute("aria-pressed") != "true": tab.evaluate("e => e.click()")
+    prev = None
+    for _ in range(20):
+        pg.wait_for_timeout(300)
+        now = pop.inner_text()
+        if tab.get_attribute("aria-pressed") == "true" and now == prev: return pop
+        prev = now
+    _fail(f"Mission control 没有切到『{flt}』", EXIT_RETRY)
 
 def mission(flt=None):
+    if flt == "Schedules":
+        print("(Schedules 已移到左栏 Routines ⇒ 改跑 `routines`)", file=sys.stderr); routines(None); return
+    if flt and flt not in MISSION_FILTERS: _fail(f"没有筛选项『{flt}』(只有 {' / '.join(MISSION_FILTERS)})", 2)
     pw,b,pg=_page()
     try:
-        if flt == "Schedules":
-            print("(Schedules 已移到左栏 Routines ⇒ 改跑 `routines`)", file=sys.stderr); _routines(pg, None); return
-        # 按钮是开关:面板已开着再点就关了 ⇒ 先看面板在不在(面板里一定有「Needs input」)
-        if not pg.evaluate(_JS_MISSION_OPEN):
-            _click(_btn(pg, "Mission control"), "Mission control")
-            for _ in range(20):   # 面板滑出来要时间;固定睡 1.2s 时偶发「没有筛选项」(真机 2026-12-24)
-                if pg.evaluate(_JS_MISSION_OPEN): break
-                time.sleep(0.4)
-            else: _fail("点了 Mission control,面板没出来")
-        if flt and not any(_click_mission_filter(pg, flt) or time.sleep(0.5) for _ in range(6)):
-            print(f"✗ Mission control 里没有筛选项『{flt}』(新版只有 {' / '.join(MISSION_FILTERS)})", file=sys.stderr); sys.exit(1)
-        time.sleep(0.8)
-        t = pg.evaluate(_JS_MISSION_TEXT)
-        if t is None: _fail("读不到 Mission control 面板的内容")   # 旧实现拿整页文字顶替,看着像成功
-        print(t[:1800])
+        print(open_mission(pg, flt or "All").inner_text())
+        pg.keyboard.press("Escape")
     finally: b.close();pw.stop()
 
 def connectors(search=None):
@@ -1186,13 +1196,6 @@ def set_feed_interval(val):
 
 def clear_all_data(yes=False):
     _moved("Clear all data(新版 Settings 五个子页里都没有;Feed 菜单的 Clear feed 是另一回事)")
-
-_JS_MISSION_OPEN = """()=>[...document.querySelectorAll('aside,[role=complementary],[role=dialog],section')]
-  .some(e=>e.getBoundingClientRect().width>0 && (e.innerText||'').includes('Mission control') && (e.innerText||'').includes('Needs input'))"""
-
-_JS_MISSION_TEXT = """()=>{const c=[...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().width>0
-  && (e.innerText||'').includes('Mission control') && (e.innerText||'').includes('Needs input'))
-  .sort((a,b)=>a.innerText.length-b.innerText.length); return c.length ? c[0].innerText : null}"""
 
 def _routines(pg, search):
     _nav(pg, "Routines")

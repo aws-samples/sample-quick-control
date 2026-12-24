@@ -162,6 +162,37 @@ def test_approvals_skip_items_without_a_deny_button():
     assert qc.approval_lines([{"chat": "A", "text": "\nAllow X\nmore", "ask": True}, {"chat": "B", "text": "done", "ask": False}]) == ["A\tAllow X"]
 
 
+class FakeMission:
+    """浮层按钮与筛选项都是开关的最小替身(真页面版见 tests_browser)。既当页面又当定位器。"""
+    def __init__(self, is_open, needs): self.open, self.needs, self.at = is_open, needs, "btn"
+    def _as(self, at): x = FakeMission.__new__(FakeMission); x.__dict__ = {"root": getattr(self, "root", self), "at": at}; return x
+    def __getattr__(self, k):
+        if k in ("first", "last"): return self
+        raise AttributeError(k)
+    def locator(self, sel): return self._as("btn" if sel == q.MISSION_BTN else "pop" if sel == q.MISSION_POP else "tab")
+    def filter(self, has_text): return self._as("needs" if has_text.search("Needs input") else "all")
+    def count(self): return 1
+    def wait_for(self, **_):
+        if not self.root.open: raise TimeoutError
+    def wait_for_timeout(self, _): pass
+    def get_attribute(self, _):
+        r = self.root
+        return str({"btn": r.open, "needs": r.needs, "all": not r.needs}[self.at]).lower()
+    def evaluate(self, _):
+        r = self.root
+        if self.at == "btn": r.open = not r.open
+        else: r.needs = self.at == "needs" and not r.needs
+    def inner_text(self): return "needs" if self.root.needs else "all"
+
+
+@pytest.mark.parametrize("is_open", [False, True])
+@pytest.mark.parametrize("needs", [False, True])
+def test_mission_filter_already_on_is_not_clicked_off(is_open, needs):
+    pg = FakeMission(is_open, needs)
+    assert q.open_mission(pg, "Needs input").inner_text() == "needs"
+    assert q.open_mission(pg, "All").inner_text() == "all" and pg.open
+
+
 # ───────── 网页版 ─────────
 @pytest.mark.parametrize("cid", ["", "abc", "../../x", "88576321-7262-4d25-ba4b-f174e2dc23fd\n"])
 def test_conversation_id_is_checked_before_navigating(cid):

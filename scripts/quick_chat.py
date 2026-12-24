@@ -154,18 +154,15 @@ def session_tabs(pg) -> None:
 
 def approvals(pg) -> None:
     """列出在等人批准的对话和内容。只列:允许 / 拒绝要人自己点。"""
-    pg.locator("[data-automation-id=nav-mission-control-popover]").evaluate("b => b.click()")
-    items = None
-    for _ in range(12):
-        pg.wait_for_timeout(500)
-        now = pg.evaluate(JS_APPROVALS)
-        if now is not None and now == items:
-            break
-        items = now
+    lines: list[str] = []
+    for flt in ("Needs input", "All"):   # 两种筛选都看一遍再合并:浮层不列全部历史,漏报比多点一下贵
+        q.open_mission(pg, flt)
+        items = pg.evaluate(JS_APPROVALS)
+        if items is None:
+            raise ae.AreaError("Mission Control 浮层打开了,但认不出里面的内容")
+        lines += [x for x in approval_lines(items) if x not in lines]
     pg.keyboard.press("Escape")
-    if items is None:
-        raise ae.AreaError("Mission Control 浮层没有打开")
-    print("\n".join(approval_lines(items)) or "(没有待批准的)")
+    print("\n".join(lines) or "(没有待批准的)")
 
 
 def msg_reply(pg, text: str) -> None:

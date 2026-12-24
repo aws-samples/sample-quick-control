@@ -1,6 +1,6 @@
 [project]
 name = "sample-quick-control"
-version = "3.2.1"
+version = "3.2.2"
 description = "程序化控制本机 macOS 上的 Amazon Quick 桌面端与网页版 —— 双目标·单协议（CDP :9333 / :9445），含 HTML 门户 → Space → App 的内容流水线"
 readme = "README.md"
 requires-python = ">=3.10"
