@@ -5,6 +5,30 @@
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-24
+
+**连接器一条命令登录,黑色主题不再闪白,桌面命令在 Quick 1.2.5120 上重验 60/63。**
+
+### Added
+- **`connect "<连接器完整名>" [超时秒]`**:连接器 / MCP 登录。点 Sign in → 截下授权链接 → 开到有登录态的日常 Chrome → 连续两次读到已连接才退 0;已登录直接退 0;名字不完整退 2 并列出相近的;超时退 3(要人碰安全密钥或点同意)。真机两个连接器各约 23s 自动完成。
+- **`scripts/auth_browser.py`**:把任意 https 授权链接开到指定 Chrome 配置(`show` / `open`;`QUICK_AUTH_USER_DATA_DIR` / `QUICK_AUTH_PROFILE`)。配置不存在就报错,不悄悄换账号;不读 cookie;不打印链接的查询串。
+- `delete-chat --current --yes`:删当前打开的对话。同名对话有多个时,先打开看清内容再删。
+- 13 页 HTML 演示稿:<https://decks.aws.xin/quick-control/>。
+- 「连接器登录」流程图;架构图补上日常 Chrome。
+- `cmd_coverage.py run --cli desktop|web`:只跑一个通道(另一个没登录时不会把好记录写成失败)。
+
+### Fixed
+- 🔴 **每条命令让 Quick 黑白闪一次**:Playwright 接入时默认把 `prefers-color-scheme` 强制成 light。改用 `no_defaults=True`;实测旧接法 3 次接入变色 6 次,新接法 0 次,黑色主题下跑完全部桌面命令变色 0 次。
+- 🔴 **`delete-chat` / `open-chat` 可能点错行**:唯一性按完整标题核对,点行却用包含匹配,「X 续」排在「X」前面时会删错。改为只点标题整个相等的那一行。
+- `settings-show` 在 Quick 1.2.5120 上等 30s 后崩溃(Smart 不再有 Off 档)⇒ 只读菜单里在场的档位;`set-effort` 要的档位不在场时退 2 并列出可选。
+- `add-folder`:菜单项「Local folders」改名为「Folder access」,新旧名都认。
+- 覆盖度对话档每轮留下一个探针对话(`run-agent` 之后的消息会另起一个对话)⇒ 两个都删,仍然先读到探针标记才删。
+
+### Changed
+- README 版本徽章由 `numbers.py` 从 pyproject 现算(此前停在 2.4.2)。
+- 往返测试的主题切换改为 Dark ↔ System,不再切到白色。
+- 变异 31 → 35 条(M32 配置静默切换、M33 链接不校验、M34 对话行包含匹配、M35 接入改深浅色)。
+
 ## [2.5.1] - 2026-12-17
 
 **网页端能删 App 了:`create-app` 从人工档变成「建一个探针 App 随即删掉」的自动档,网页覆盖度 35/36。**
@@ -20,9 +44,7 @@
 
 ## [2.5.0] - 2026-12-17
 
-**。**
-
-> 97 条命令逐条真机复核:覆盖度变成可核对的登记表,92 条在当前 Quick 版本上验过,其余 5 条写明为什么只能人工
+**97 条命令逐条真机复核:覆盖度变成可核对的登记表,92 条在当前 Quick 版本上验过,其余 5 条写明为什么只能人工。**
 
 ### Added
 - **`tools/cmd_coverage.py` + `tests/coverage.json` + `docs/coverage.md`**:两个 CLI 的命令清单用 AST 现算,与登记表多一条少一条都红;每条命令必须出现在帮助文字里;每条记最近一次真机验证的日期、Quick 版本、结果、方式。`run --tier read,moved,roundtrip,chat,asset` 真机跑并记账;`--strict` 要求每条在当前 Quick 版本上验过(人工档除外,单列原因)。登记表只存日期 / 版本 / 结果,**不存命令输出**,失败备注也只记子命令名与退出码。

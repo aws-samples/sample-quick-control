@@ -11,11 +11,13 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-187%20(178%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-31%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.4.2-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-201%20(192%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-35%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.0.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
+
+**▶ [13 页演示稿](https://decks.aws.xin/quick-control/)** —— 怎么控制、怎么搬门户、怎么证明它能用、怎么上手
 
 凡 Amazon Quick 界面能点的，都能程序化自动化：发消息 / 收回复 / 生成看板 / 建 App / 建 Flow / 深度研究 / 管理 Spaces —— 还能把整个本地 HTML 门户逐板块搬进 Space 与已发布的 App，每一步都以 Quick 自己维护的状态为判据。
 
@@ -67,13 +69,35 @@
 
 ## ✨ 能干什么
 
-- ✅ **命令覆盖度:桌面端 59/62 · 网页 35/36** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
-- 🖥️ **桌面端 62 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
+- ✅ **命令覆盖度:桌面端 60/63 · 网页 35/36** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
+- 🖥️ **桌面端 63 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
+- 🔑 **连接器一条命令登录**：`connect "<名称>"` 把授权页开到你已登录的 Chrome，等到 Quick 显示已连接；真机两个连接器各约 23s
 - 🗣️ **自然语言触发**：Research 深度研究、一句话生成 App、Flows 定时任务、Chat agents
 - 🌐 **网页版 13 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses… 导航、搜索、筛选、排序、分页、创建、删除
 - 🧱 **内容流水线**：HTML 门户 → Space → App，新版界面下真机全流程打通（建 App 49s · 追加 30–45s/板块 · Quick 用选择题反问时 20s 内识别并停下等人）
 - 🩺 **只读体检**：`make doctor APP=<app_id>` 单会话查 CDP / 登录 / 13 区路由 / 已发布页 / 编辑器 —— Quick 改版后先跑它
 - 📟 **可被上层脚本调用**：每个脚本都是自包含 CLI；退出码即接口（0 成功 · 1 失败 · 2 参数错 · 3 Quick 反问 · 4 入口已改版）
+
+---
+
+## 🔑 连接器登录
+
+连接器（MCP）需要登录时，Quick 把授权页交给系统默认浏览器；同时开着多个 Chrome 实例时，可能落到没登录的那个。`connect` 截下链接，自己开到你指定的配置：
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/connect-flow.dark.svg">
+  <img src="./docs/connect-flow.svg" alt="连接器登录流程" width="420">
+</picture>
+
+```bash
+cd scripts
+Q="uv run --with playwright python quick_ctl.py"
+$Q connectors                      # 哪些还需要登录
+$Q connect "<连接器完整名>"          # 0 = 已连接 · 2 = 没有这个名字 · 3 = 在等你（点同意、碰安全密钥）
+uv run python auth_browser.py show # 会用哪个 Chrome 配置
+```
+
+授权是真的，只登录用得到的连接器。不读 cookie 与密码，只收 `https` 链接，不打印一次性参数；配置不存在就报错，不悄悄换账号。
 
 ---
 
@@ -98,6 +122,8 @@
 | `QUICK_WEB_REGION` | `us-east-1` | Quick 网页版所在区域 |
 | `QUICK_WEB_ACCOUNT` | `your-quick-account`（占位符） | **你的 Quick 账户名**。代码里不内置任何真实账户，跑网页版前必须设置 |
 | `QUICK_WEB_BASE` | 由上面两项拼出 | 整体覆盖起始 URL 前缀（设了它就忽略 region/account 两项） |
+| `QUICK_AUTH_USER_DATA_DIR` | 你日常的 Chrome | 用哪个 Chrome 数据目录打开连接器授权页 |
+| `QUICK_AUTH_PROFILE` | 最近使用的配置 | 其中的配置目录名（`Default` / `Profile 1` …） |
 | `QUICK_UNAUTH_MARKERS` | `signin,login,authorize,oauth,sso` | 「未登录页」的 URL 特征，逗号分隔；命中任一即判为未登录。不同组织的身份提供方域名不同，用它按需覆盖 |
 
 ```bash
@@ -210,6 +236,7 @@ ls -la ~/.claude/skills/amazon-quick-control
 | `web_urls.py` | 网页版 URL 约定的**唯一来源**（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`） |
 | `web_ensure.py` | 网页通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
 | `pipeline_doctor.py` | 网页通道 + 内容流水线只读体检；单会话，JSON + 退出码 |
+| `auth_browser.py` | 把 `https` 授权链接开到指定的 Chrome 配置（`show` / `open`）；`connect` 用它 |
 | `app_editor.py` | **共享原语库** —— 所有判据的唯一实现：版本号、会话面板展开、选择题反问检测、编辑会话标签认领、`elementFromPoint` 可点判据、确认按钮精确匹配、读已发布页 |
 | `app_fill.py` | `seed`（逐板块追加）/ `topup`（补空壳、报重复）/ `replace`（门户改了同步进 App） |
 | `app_feed_parts.py` | `split`（按 `<h3>` 切超长板块，纯函数）/ `check`（校验 `_ORDER.json`）/ `feed`（正文分段 + 每张图一条） |
@@ -228,14 +255,15 @@ make mutate                # 变异验证：每条登记的变异都必须让对
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **187 项**（178 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
+四层，共 **201 项**（192 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
 - **单元**（`test_unit.py`、`test_web_ensure.py`）：13 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
+- **登录与接入**（`test_connect.py`）：Chrome 配置不静默切换、只收 `https`、连接器与对话整名匹配、接入不改深浅色
 - **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
 - **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
 - **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、36 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-**变异测试**：`tests/mutations.ini` 31 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+**变异测试**：`tests/mutations.ini` 35 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
 
 > 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
@@ -245,7 +273,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **178 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 无真机层 | `-m "not realmachine"` | **192 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
 | 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 
@@ -260,7 +288,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 ## ⚠️ 踩坑录（血泪固化）
 
 <details>
-<summary><b>展开 13 条实战踩坑</b></summary>
+<summary><b>展开 15 条实战踩坑</b></summary>
 
 1. **调试端口只在启动时开**：运行中的 Chrome / Electron 无法热加调试端口，必须带 `--remote-debugging-port` 重启。桌面端由 `quick_ctl.py ensure` 处理；网页端用持久 profile + `--remote-debugging-port=9445` 起。
 2. **端口 LISTEN ≠ 是 DevTools**：本机某端口有服务在听，不等于它是 DevTools 端点。曾把「进程没带调试参数 + 端口被无关服务占用」误读成「企业策略封锁了 DevTools」，据此把整条网页通道锁在一个绕远的方案上近一个版本周期。**正确排查顺序：先确认目标进程的启动参数，再谈外部封锁**；判据用 `GET /json/version` 是否返回浏览器信息，不用 `lsof`。
@@ -275,6 +303,8 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 11. **发送前先读基线版本**：基线读不到（面板没展开，或没认出 `(已发布)` 后缀）时，之后每个板块都会被报「没落地」，尽管它们其实落地了。现在流水线先展开面板，读不到基线就拒绝发送。
 12. **`page.url` 在应用内跳转后会滞后**：客户端路由切换后它可能停在旧值（14 次里 3 次），于是「点了没到」其实是误报。改问页面自己：`page.evaluate("location.href")`。
 13. **可访问名会带徽标**：有未读时左栏按钮叫 `Feed 1 1 unread`，精确匹配 `Feed` 会等满 30s 超时。匹配「名字 + 可选徽标」，并把查找限定在左栏 `<nav>` 里 —— 信息流卡片上也有叫 `Chat` 的按钮。
+14. **Playwright 接入会改深浅色**：`connect_over_cdp` 默认强制浅色，断开再还原，深色的 Quick 每条命令闪白一次（3 次接入变色 6 次）。桌面端一律 `no_defaults=True`，变色 0 次。
+15. **桌面端请求不一定经过网络层**：1.2.5120 起走 Electron IPC，`page.route` 与响应事件都看不见。要截返回值，在页面里包 `Response.prototype.json`，两种传输都经过它。
 
 **早期 AppleScript 实现的历史约束 —— 迁到 CDP 后已消除**（保留备查）：
 

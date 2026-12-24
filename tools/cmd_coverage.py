@@ -112,6 +112,7 @@ SPEC: dict[str, dict[str, Spec]] = {
                                      "msg-reply", "msg-edit")},
         "feed-done": Spec("manual", why="会把一张真实的 feed 卡标记完成(不可撤销);只验了「找不到 / 多于一张就不点」"),
         "run-routine": Spec("manual", why="真实执行例程(可能发邮件 / 写数据)"),
+        "connect": Spec("manual", why="会真的给一个连接器授权(OAuth 同意),不能每次发版都挑一个来授"),
         "add-folder-dialog": Spec("manual", why="弹出 macOS 系统文件夹选择器,要人工选"),
     },
     "web": {
@@ -297,11 +298,11 @@ def record(data: dict, key: str, result: str, how: str, note: str = "") -> None:
                  "result": result, "how": how, **({"note": note} if note else {})}
 
 
-def run(data: dict, tiers: set, only: set | None) -> int:
+def run(data: dict, tiers: set, only: set | None, clis: tuple = tuple(CLIS)) -> int:
     with open("/tmp/qcw-cov.js", "w") as fh:
         fh.write("1+2")
     failed = 0
-    for cli in CLIS:
+    for cli in clis:
         for c, sp in SPEC[cli].items():
             key = f"{cli}:{c}"
             if sp.tier not in tiers or (only and key not in only):
@@ -363,7 +364,7 @@ def run_roundtrip(data: dict) -> int:
         q.step(cmd, cmd, alt, expect="✓")
         q.step(cmd, "settings-show", expect=rf'"{key}": "{re.escape(alt)}"')
         q.step(cmd, cmd, base[key], expect="✓")
-    flip("set-theme", "theme", "Dark", "Light")
+    flip("set-theme", "theme", "Dark", "System")   # 不切到 Light:系统深色时整窗闪白,很刺眼
     flip("set-browser", "browser", "Google Chrome", "System default")
     flip("set-send-key", "send_key", "Cmd+Enter", "Enter")
     flip("set-model", "model", "Balanced", "Smart")
@@ -400,6 +401,12 @@ def run_roundtrip(data: dict) -> int:
 ESC = "()=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return 1}"
 
 
+def _chat_id(url: str) -> str:
+    """file:///chat/<id>/<slug> → id。slug 会随标题变,只比 id。"""
+    m = re.search(r"/chat/([^/]+)", url)
+    return m.group(1) if m else url
+
+
 def run_chat(data: dict) -> int:
     """在一个新对话里跑全部对话类命令,最后删掉这个对话并回读它不在了。
     探针对话靠 status 的 chat_title 认(Quick 自动起名,标题里不一定有探针标记);删之前先 read 确认内容里有探针标记。"""
@@ -411,7 +418,8 @@ def run_chat(data: dict) -> int:
     try:
         q.step("new-chat", "new-chat", expect="✓")
         q.step("send", "send", f"{tag}: reply with exactly the two letters OK and nothing else", expect=r"OK")
-        title = _json_tail(q.step("send", "status")).get("chat_title")
+        first = _json_tail(q.step("send", "status"))
+        title = first.get("chat_title")
         q.step("read", "read", expect=tag)
         q.step("msg-copy", "msg-copy", expect="✓")
         q.step("msg-react", "msg-react", expect="✓"); q.step("msg-react", "eval", ESC)
@@ -426,6 +434,14 @@ def run_chat(data: dict) -> int:
         q.step("stop", "send", f"{tag}: write a 600-word essay about rivers", "--no-wait", expect="✓")
         q.step("stop", "stop", expect="✓ 已停止")
         q.step("stop", "wait-idle", "30")
+        # run-agent 之后的 send 会另起一个对话(真机 2026-12-24):就地删掉它,否则每轮留下一个。
+        # 用 --current 而不是标题:Quick 给它起的名字每轮都一样,重名时按标题删会被拒
+        now = _json_tail(q.step("stop", "status"))
+        if first.get("url") and now.get("url") and _chat_id(now["url"]) != _chat_id(first["url"]):
+            if tag in q.step("read", "read", "--full"):
+                q.step("delete-chat", "delete-chat", "--current", "--yes", expect="✓ 已删除")
+            else:
+                q.bad["delete-chat"] = "第二个对话里没有探针标记,不删(需人工清理)"
         if title:
             q.step("open-chat", "new-chat")
             q.step("open-chat", "open-chat", title, expect="✓ 打开")
@@ -504,7 +520,11 @@ def main(argv: list[str]) -> int:
     if argv[0] == "run":
         tiers = set(argv[argv.index("--tier") + 1].split(",")) if "--tier" in argv else {R, M}
         only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
-        rc = run(data, tiers & {R, M}, only) if tiers & {R, M} else 0
+        # 网页端没登录时只跑 --cli desktop,否则网页那 30 多条好记录会被「没登录」写成 fail
+        clis = (argv[argv.index("--cli") + 1],) if "--cli" in argv else tuple(CLIS)
+        if not set(clis) <= set(CLIS):
+            print(f"✗ --cli 只能是 {' | '.join(CLIS)}", file=sys.stderr); return 2
+        rc = run(data, tiers & {R, M}, only, clis) if tiers & {R, M} else 0
         for t, fn in (("roundtrip", run_roundtrip), ("chat", run_chat), ("asset", run_asset)):
             if t in tiers:
                 print(f"── {t}"); rc |= fn(data)

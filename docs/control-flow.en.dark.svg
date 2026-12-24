@@ -43,10 +43,10 @@
 <g class="rv5"><rect x="186.1" y="756.0" width="46.0" height="46.0" rx="4" fill="#7D8998"/><g transform="translate(193.89,763.82) scale(1.2650)" color="#FFFFFF"><rect x="3" y="4.5" width="18" height="15" rx="2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10l2.6 2.2L7 14.4M12 15h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="242.1" y="783.6" font-size="13" font-weight="700" fill="#F2F3F3">chrome_as / pipeline</text><text x="242.1" y="798.6" font-size="9.5" fill="#A7B1BE">goto · list · create-app …</text></g>
 <g class="rv6"><rect x="186.1" y="888.0" width="46.0" height="46.0" rx="4" fill="#DD344C"/><g transform="translate(193.89,895.82) scale(1.2650)" color="#FFFFFF"><path d="M6.5 3h7.2L18.5 8v13H6.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.7 3v5h4.8M9.4 12.6h5.4M9.4 16h3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="242.1" y="915.6" font-size="13" font-weight="700" fill="#F2F3F3">doctor</text><text x="242.1" y="930.6" font-size="9.5" fill="#A7B1BE">read-only check · JSON + exit code</text></g>
 <circle cx="209.1" cy="647.0" r="29.0" fill="none" stroke="#FF9900" stroke-width="2" opacity="0.7"><animate attributeName="r" values="29.0;42.0" dur="1.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.65;0" dur="1.9s" repeatCount="indefinite"/></circle>
-<text x="40" y="1014" font-size="11" font-weight="700" fill="#F2F3F3">图例</text>
-<circle cx="78" cy="1010" r="5" fill="#94A3B8"/><text x="88" y="1014" font-size="10.5" fill="#A7B1BE">控制 control</text>
-<circle cx="160" cy="1010" r="5" fill="#F87171"/><text x="170" y="1014" font-size="10.5" fill="#A7B1BE">失败 error</text>
-<circle cx="235" cy="1010" r="5" fill="#60A5FA"/><text x="245" y="1014" font-size="10.5" fill="#A7B1BE">请求 request →</text>
-<circle cx="328" cy="1010" r="5" fill="#4ADE80"/><text x="338" y="1014" font-size="10.5" fill="#A7B1BE">读取 read</text>
+<text x="40" y="1014" font-size="11" font-weight="700" fill="#F2F3F3">Legend</text>
+<circle cx="78" cy="1010" r="5" fill="#94A3B8"/><text x="88" y="1014" font-size="10.5" fill="#A7B1BE">control</text>
+<circle cx="160" cy="1010" r="5" fill="#F87171"/><text x="170" y="1014" font-size="10.5" fill="#A7B1BE">error</text>
+<circle cx="235" cy="1010" r="5" fill="#60A5FA"/><text x="245" y="1014" font-size="10.5" fill="#A7B1BE">request →</text>
+<circle cx="328" cy="1010" r="5" fill="#4ADE80"/><text x="338" y="1014" font-size="10.5" fill="#A7B1BE">read</text>
 <text x="40" y="1040" font-size="10" fill="#A7B1BE">CDP binds 127.0.0.1 only · liveness via /json/version, not a LISTENing port · override sign-out markers with QUICK_UNAUTH_MARKERS</text>
 </svg>

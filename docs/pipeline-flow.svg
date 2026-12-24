@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 569 1468" width="569" height="1468" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',Helvetica,Arial,sans-serif" role="img" aria-label="内容流水线：HTML 门户 → Space → App">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 1468" width="540" height="1468" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',Helvetica,Arial,sans-serif" role="img" aria-label="内容流水线：HTML 门户 → Space → App">
 <title>内容流水线：HTML 门户 → Space → App</title>
-<desc>每一步的完成判据都是对方维护的状态，不是自己发出去的内容（v2.3 · 新版界面真机打通）</desc>
+<desc>每一步的完成判据都是对方维护的状态，不是自己发出去的内容</desc>
 <defs>
 <marker id="af-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="context-stroke" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker>
 <style>@media (prefers-reduced-motion: no-preference){.flow{stroke-dasharray:6 6;animation:af-dash 0.8s linear infinite}.flow-slow{stroke-dasharray:4 8;animation:af-dash 1.6s linear infinite}.rv0{opacity:0;animation:af-in .5s ease-out 0.00s forwards}.rv1{opacity:0;animation:af-in .5s ease-out 0.10s forwards}.rv2{opacity:0;animation:af-in .5s ease-out 0.20s forwards}.rv3{opacity:0;animation:af-in .5s ease-out 0.30s forwards}.rv4{opacity:0;animation:af-in .5s ease-out 0.40s forwards}.rv5{opacity:0;animation:af-in .5s ease-out 0.50s forwards}.rv6{opacity:0;animation:af-in .5s ease-out 0.60s forwards}.rv7{opacity:0;animation:af-in .5s ease-out 0.70s forwards}.rv8{opacity:0;animation:af-in .5s ease-out 0.80s forwards}.rv9{opacity:0;animation:af-in .5s ease-out 0.90s forwards}}@media (prefers-reduced-motion: reduce){  .rv0,.rv1,.rv2,.rv3,.rv4,.rv5,.rv6,.rv7,.rv8,.rv9{opacity:1}}@keyframes af-dash{to{stroke-dashoffset:-12}}@keyframes af-in{to{opacity:1}}</style>
 </defs>
-<rect width="569" height="1468" fill="#FFFFFF"/>
+<rect width="540" height="1468" fill="#FFFFFF"/>
 <text x="40" y="46" font-size="21" font-weight="800" fill="#232F3E">内容流水线：HTML 门户 → Space → App</text>
-<text x="40" y="69" font-size="12" fill="#545B64">每一步的完成判据都是对方维护的状态，不是自己发出去的内容（v2.3 · 新版界面真机打通）</text>
+<text x="40" y="69" font-size="12" fill="#545B64">每一步的完成判据都是对方维护的状态，不是自己发出去的内容</text>
 <path class="flow" d="M 219.3 146.0 L 219.3 224.0" fill="none" stroke="#EA580C" stroke-width="2" marker-end="url(#af-ah)"/>
 <path class="flow" d="M 219.3 278.0 L 219.3 356.0" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#af-ah)"/>
 <path class="flow" d="M 219.3 410.0 L 219.3 479.0" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#af-ah)"/>

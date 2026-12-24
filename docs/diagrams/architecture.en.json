@@ -2,7 +2,7 @@
  "kind": "architecture",
  "direction": "LR",
  "theme": "aws",
- "title": "sample-quick-control v2.4 · two targets, one protocol",
+ "title": "sample-quick-control · two targets, one protocol",
  "subtitle": "Callers → script layer → two local CDP targets → Amazon Quick; every connection stays on 127.0.0.1",
  "footer": "Judges live once in app_editor.py: version = one button's exact text · exact confirm labels · stop on a question · account from QUICK_WEB_ACCOUNT",
  "groups": [
@@ -37,18 +37,18 @@
    "layer": 0
   },
   {
-   "id": "you",
-   "label": "Your scripts",
-   "sub": "subprocess · exit codes",
-   "icon": "glyph:terminal",
-   "group": "caller",
-   "layer": 0
-  },
-  {
    "id": "repo",
    "label": "Content repo",
    "sub": "local HTML portal",
    "icon": "glyph:doc",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "you",
+   "label": "Your scripts",
+   "sub": "subprocess · exit codes",
+   "icon": "glyph:terminal",
    "group": "caller",
    "layer": 0
   },
@@ -61,18 +61,18 @@
    "layer": 1
   },
   {
-   "id": "qctl",
-   "label": "quick_ctl.py",
-   "sub": "full desktop driver",
-   "icon": "glyph:terminal",
-   "group": "skill",
-   "layer": 1
-  },
-  {
    "id": "pipe",
    "label": "Content pipeline",
    "sub": "app_fill · app_feed_* · doctor",
    "icon": "glyph:batch",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "qctl",
+   "label": "quick_ctl.py",
+   "sub": "full desktop driver",
+   "icon": "glyph:terminal",
    "group": "skill",
    "layer": 1
   },
@@ -89,6 +89,14 @@
    "id": "chrome",
    "label": "CDP Chrome",
    "sub": ":9445 · persistent profile",
+   "icon": "glyph:browser",
+   "group": "local",
+   "layer": 3
+  },
+  {
+   "id": "day",
+   "label": "Daily Chrome",
+   "sub": "sign-in pages",
    "icon": "glyph:browser",
    "group": "local",
    "layer": 3
@@ -162,10 +170,16 @@
    "flow": "request"
   },
   {
-   "from": "chrome",
+   "from": "web",
    "to": "sso",
    "flow": "aux",
    "static": true
+  },
+  {
+   "from": "qctl",
+   "to": "day",
+   "flow": "aux",
+   "label": "sign-in"
   }
  ]
 }

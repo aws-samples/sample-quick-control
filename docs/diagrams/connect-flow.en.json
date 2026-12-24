@@ -1,0 +1,100 @@
+{
+ "kind": "flowchart",
+ "direction": "TB",
+ "theme": "aws",
+ "title": "Connector sign-in, in your own Chrome",
+ "subtitle": "Capture the auth link; don't let macOS pick a window",
+ "footer": "Done = what the Quick panel says · no cookies or passwords read",
+ "nodes": [
+  {
+   "id": "cmd",
+   "label": "connect <name>",
+   "icon": "glyph:terminal",
+   "sub": "full name only"
+  },
+  {
+   "id": "known",
+   "label": "Signed in?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "link",
+   "label": "Click, capture link",
+   "icon": "glyph:audit",
+   "sub": "at Response.json()"
+  },
+  {
+   "id": "open",
+   "label": "Open daily Chrome",
+   "icon": "glyph:browser",
+   "sub": "auth_browser.py"
+  },
+  {
+   "id": "poll",
+   "label": "Connected twice?",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "done",
+   "label": "Signed in",
+   "icon": "glyph:shield",
+   "sub": "exit 0"
+  },
+  {
+   "id": "stop",
+   "label": "Stop for a human",
+   "icon": "glyph:user",
+   "sub": "timeout, exit 3",
+   "pulse": true
+  },
+  {
+   "id": "skip",
+   "label": "Nothing to do",
+   "icon": "glyph:action",
+   "sub": "exit 0"
+  }
+ ],
+ "edges": [
+  {
+   "from": "cmd",
+   "to": "known",
+   "flow": "control"
+  },
+  {
+   "from": "known",
+   "to": "skip",
+   "flow": "control",
+   "label": "yes"
+  },
+  {
+   "from": "known",
+   "to": "link",
+   "flow": "write",
+   "label": "no"
+  },
+  {
+   "from": "link",
+   "to": "open",
+   "flow": "write"
+  },
+  {
+   "from": "open",
+   "to": "poll",
+   "flow": "read"
+  },
+  {
+   "from": "poll",
+   "to": "done",
+   "flow": "control",
+   "label": "yes"
+  },
+  {
+   "from": "poll",
+   "to": "stop",
+   "flow": "error",
+   "label": "timeout"
+  }
+ ]
+}

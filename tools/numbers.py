@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # 公开版有中英两份 README,各自一套措辞;每条规则在**各自的文件里**恰好命中一次。
 BADGES = [
+    (r"badge/version-[\d.]+-", "badge/version-{version}-"),
     (r"tests-\d+%20\(\d+%2B\d+%20real--machine\)", "tests-{total}%20({offline}%2B{real}%20real--machine)"),
     (r"mutations-\d+%20registered", "mutations-{mutations}%20registered"),
 ]
@@ -59,7 +60,7 @@ def collected(marker: str | None = None) -> int:
     return sum(int(x) for x in per_file)
 
 
-def compute() -> dict[str, int]:
+def compute() -> dict[str, int | str]:
     total = collected()
     real = collected("realmachine")
     cp = configparser.ConfigParser(interpolation=None)
@@ -68,12 +69,13 @@ def compute() -> dict[str, int]:
     import cmd_coverage as cov   # 命令数与覆盖度同源:tools/cmd_coverage.py(AST 现算 + tests/coverage.json)
     sm = cov.summary(cov.load())
     ok = {c: sm[c]["pass"] + sm[c]["moved"] for c in sm}
-    return {"total": total, "real": real, "offline": total - real, "mutations": len(cp.sections()),
+    version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
+    return {"version": version, "total": total, "real": real, "offline": total - real, "mutations": len(cp.sections()),
             "desktop_cmds": sm["desktop"]["total"], "web_cmds": sm["web"]["total"],
             "desktop_ok": ok["desktop"], "web_ok": ok["web"]}
 
 
-def render(text: str, n: dict[str, int], rules: list[tuple[str, str]], name: str = "README") -> str:
+def render(text: str, n: dict[str, int | str], rules: list[tuple[str, str]], name: str = "README") -> str:
     for pat, tpl in rules:
         hits = len(re.findall(pat, text))
         if hits != 1:

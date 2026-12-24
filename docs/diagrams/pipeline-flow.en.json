@@ -3,7 +3,7 @@
  "direction": "TB",
  "theme": "aws",
  "title": "Content pipeline: HTML portal → Space → App",
- "subtitle": "Every step is judged by state Quick maintains, never by what we just sent (v2.3 · verified on the new UI)",
+ "subtitle": "Every step is judged by state Quick maintains, never by what we just sent",
  "footer": "One section per message, ≤24K chars · version +1 ≠ correct: publish, then read the published page · if Quick asks, stop",
  "nodes": [
   {

@@ -23,7 +23,7 @@
 ━━━ 历史/会话 ━━━
   list-chats                 列出左侧 Recents 历史对话
   open-chat "<关键词>"       按标题打开历史对话(完整标题优先,否则唯一包含;有歧义退 2)
-  delete-chat "<完整标题>" --yes   删除历史对话(不可逆;只认完整标题,删后回读)
+  delete-chat "<完整标题>"|--current --yes   删除历史对话(不可逆;只认完整标题或当前打开的那个,删后回读)
   search-chats "<词>"        搜索对话,打印命中标题(结束时清掉搜索词)
   export                     导出当前对话(列出可选格式)
 
@@ -65,6 +65,7 @@
   connectors [--search "<词>"]   Capabilities：列出连接器
   artifacts                  Library：列出生成的交付物
   connectors / refresh-connections   右侧「All data and apps」面板的 CONNECTIONS(读后关面板)
+  connect <连接器完整名> [超时秒]     登录一个连接器:授权页开到有登录态的 Chrome,等到登录完成(退 3 = 要人处理)
   list-folders               同一面板的 Local Folders
   add-folder-dialog          同一面板的「Add to Local Folders」(弹系统选择器,需人工)
   remove-folder              新版删除入口未定位 ⇒ 退 4(不猜,避免误删)
@@ -189,7 +190,9 @@ def _page():
     if not _http_ok():
         print("✗ 未在调试模式，先跑 ensure",file=sys.stderr); sys.exit(1)
     pw = sync_playwright().start()
-    b = pw.chromium.connect_over_cdp(CDP)
+    # no_defaults:否则 Playwright 接入时把 prefers-color-scheme 强制成 light,断开又还原 ——
+    # 主题为 System 且系统深色时,每条命令都让 Quick 黑白闪一次(真机 2026-12-24)
+    b = pw.chromium.connect_over_cdp(CDP, no_defaults=True)
     pg=None
     for c in b.contexts:
         for page in c.pages:
@@ -441,7 +444,7 @@ def open_chat(kw):
     pw,b,pg=_page()
     try:
         t = _pick_history(pg, kw, exact_only=False)
-        row = pg.locator("[data-automation-id=chat-history-item]").filter(has_text=t).first
+        row = _history_row(pg, t)
         _click(row, t); time.sleep(1.0)
         if not any(h["active"] and h["title"] == t for h in _history(pg)):
             _fail(f"点了『{t}』,但它没有成为当前对话")
@@ -449,18 +452,28 @@ def open_chat(kw):
     finally: b.close();pw.stop()
 
 def delete_chat(kw, yes=False):
+    """kw = 完整标题;或 --current = 当前打开的对话(同名对话有多个时,先打开看清内容再删它)。"""
     if not yes: print("⚠ 删除对话不可逆，需加 --yes 确认",file=sys.stderr); sys.exit(1)
     pw,b,pg=_page()
     try:
-        t = _pick_history(pg, kw, exact_only=True)   # 不可逆 ⇒ 只认完整标题,不做包含匹配
-        row = pg.locator("[data-automation-id=chat-history-item]").filter(has_text=t).first
+        hist = _history(pg)
+        if kw == "--current":
+            act = [i for i, h in enumerate(hist) if h["active"]]
+            if len(act) != 1:
+                _fail(f"Recents 里标为当前的对话有 {len(act)} 个(应为 1),没有删", 2)
+            t = hist[act[0]]["title"]
+            row = pg.locator(HISTORY_ITEM).nth(act[0])
+        else:
+            t = _pick_history(pg, kw, exact_only=True)   # 不可逆 ⇒ 只认完整标题,不做包含匹配
+            row = _history_row(pg, t)
+        before = [h["title"] for h in hist].count(t)
         row.hover(); time.sleep(0.3)
         _click(row.get_by_role("button", name="More", exact=True), "More"); time.sleep(0.5)
         _click(pg.get_by_role("menuitem", name="Delete", exact=True).first, "Delete"); time.sleep(0.6)
         dlg = pg.get_by_role("alertdialog").or_(pg.get_by_role("dialog")).last
         if dlg.count():
             _click(dlg.get_by_role("button", name=re.compile(r"^(Delete|确认|Confirm)$")).last, "确认删除"); time.sleep(1.0)
-        if t in [h["title"] for h in _history(pg)]:
+        if [h["title"] for h in _history(pg)].count(t) != before - 1:
             _fail(f"『{t}』仍在 Recents 里")
         print(f"✓ 已删除『{t}』")
     finally: b.close();pw.stop()
@@ -531,6 +544,26 @@ def set_model(name):
         print(f"✓ 模型 → {name}")
     finally: b.close();pw.stop()
 
+def effort_from_items(items):
+    """Thinking 子菜单 [(文字, aria-checked)] → (在场档位, 当前档位)。纯函数,有单测。
+
+    档位随模型与版本变(真机 2026-12-24,Quick 1.2.5120:Smart 只剩 Low / Medium / High,没有 Off)。
+    只看在场的项:按固定清单逐个取属性,缺一档就等满 30s 超时崩溃。
+    """
+    seen = {}
+    for text, checked in items:
+        first = (text or "").strip().split("\n")[0].strip()
+        if first in EFFORTS:
+            seen[first] = checked == "true"
+    return list(seen), next((e for e, on in seen.items() if on), None)
+
+
+def _effort_items(pg):
+    return effort_from_items(pg.evaluate(
+        "()=>[...document.querySelectorAll('[role=menuitemcheckbox]')].filter(e=>e.getBoundingClientRect().width>0)"
+        ".map(e=>[e.innerText, e.getAttribute('aria-checked')])"))
+
+
 def _current_effort(pg):
     """模型菜单 → Thinking 子菜单里勾着的那一档;当前模型没有 Thinking 档位 ⇒ None。看完关菜单。"""
     _open_model_menu(pg)
@@ -538,7 +571,7 @@ def _current_effort(pg):
     if not th.count():
         pg.keyboard.press("Escape"); return None
     _click(th, "Thinking"); time.sleep(0.6)
-    cur = next((e for e in EFFORTS if pg.get_by_role("menuitemcheckbox", name=choice_name_re(e)).first.get_attribute("aria-checked") == "true"), None)
+    _, cur = _effort_items(pg)
     pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); time.sleep(0.3)
     return cur
 
@@ -555,6 +588,10 @@ def set_effort(level):
             _click(th, "Thinking"); time.sleep(0.6)
             return pg.get_by_role("menuitemcheckbox", name=choice_name_re(level)).first
         item = open_sub()
+        have, _ = _effort_items(pg)
+        if level not in have:
+            pg.keyboard.press("Escape"); pg.keyboard.press("Escape")
+            _fail(f"当前模型没有 {level} 这一档;可选:{' | '.join(have) or '(无)'}", 2)
         if item.get_attribute("aria-checked") == "true":
             pg.keyboard.press("Escape"); pg.keyboard.press("Escape"); print(f"✓ 思考强度已是 {level}"); return
         _click(item, level); time.sleep(0.6); pg.keyboard.press("Escape"); time.sleep(0.4)
@@ -613,7 +650,7 @@ def attach(path):
         print(f"✓ 已上传 {path}")
     finally: b.close();pw.stop()
 
-def add_context_item(item):
+def add_context_item(item, *old_names):
     """Add context 菜单(真机 2026-12-17):Web search / Smart approvals 是就地开关,菜单不关,回读 aria-checked;
     Local folders / Spaces 点了弹出对话框(不是子菜单),列出对话框内容后关掉。"""
     pw,b,pg=_page()
@@ -629,7 +666,9 @@ def add_context_item(item):
             if now == was:
                 _fail(f"{item} 点了没变(仍是 {'on' if now else 'off'})")
             print(f"✓ {item} → {'on' if now else 'off'}"); return
-        it = pg.get_by_role("menuitem", name=re.compile(rf"^{re.escape(item)}(\s|$)"))
+        for nm in (item, *old_names):   # 1.2.5120 起「Local folders」改名「Folder access」;旧版仍是旧名
+            it = pg.get_by_role("menuitem", name=re.compile(rf"^{re.escape(nm)}(\s|$)"))
+            if it.count(): item = nm; break
         if not it.count():
             pg.keyboard.press("Escape"); _moved(f"Add context → {item}")
         _click(it.first, item); time.sleep(1.2)
@@ -1144,8 +1183,21 @@ def _clear_chat_search(pg) -> None:
     if box.count() and (box.first.input_value() or ""):
         box.first.fill(""); time.sleep(0.6)
 
+HISTORY_ITEM = "[data-automation-id=chat-history-item]"
+
 def _history(pg) -> list:
     return pg.evaluate(_JS_HISTORY)
+
+def title_index(titles: list, t: str) -> int | None:
+    """标题整个相等的第一行的下标;没有 ⇒ None。不能用 filter(has_text=):那是包含匹配,
+    删「X」时「X 续」排在前面就会删错(纯函数,有单测)。"""
+    return titles.index(t) if t in titles else None
+
+def _history_row(pg, t: str):
+    i = title_index([h["title"] for h in _history(pg)], t)
+    if i is None:
+        _fail(f"『{t}』已不在 Recents 里")
+    return pg.locator(HISTORY_ITEM).nth(i)
 
 def match_title(kw: str, titles) -> tuple[str | None, list]:
     """标题匹配:完全相等优先;否则唯一包含。返回 (命中, 候选)。命中 None 且候选多于 1 = 有歧义。"""
@@ -1218,6 +1270,88 @@ def connector_rows(rows) -> list:
     return out
 
 
+# 授权链接在 Response.json() 这一层截:1.2.5120 的请求走 Electron IPC(nookInvokeAgent),页面网络层看不见,
+# pg.route 永远不触发;window.quickwork 又是冻结的,包不住 openExternal。HTTP 与 IPC 两条路都会调 .json()。
+_JS_AUTH_HOOK = """() => { if (window.__qcAuth) return; const orig = Response.prototype.json; const s = window.__qcAuth = {orig, urls: []};
+  Response.prototype.json = async function () { const j = await orig.call(this);
+    if (j && typeof j === 'object' && typeof j.auth_url === 'string' && j.auth_url) { s.urls.push(j.auth_url); return {} } return j } }"""
+_JS_AUTH_UNHOOK = """() => { if (window.__qcAuth) { Response.prototype.json = window.__qcAuth.orig; delete window.__qcAuth } }"""
+AUTH_WAIT_S = 180   # 登录态过期时要人碰一次安全密钥,留足时间
+
+_JS_SIGN_IN = """(name) => { const bs=[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Sign in' && b.getBoundingClientRect().width>0
+  && (b.parentElement.innerText||'').trim().split('\\n')[0].trim()===name);
+  if(bs.length===1) bs[0].click(); return bs.length }"""
+
+
+def connector_state(rows: list, name: str) -> str | None:
+    """连接器行里 name 的状态:「connected」/「需 Sign in」/ None(没有这个名字)。整名相等(纯函数,供测试)。"""
+    for r in rows:
+        state, _, n = r.partition("  ")
+        if n == name:
+            return state
+    return None
+
+
+def _connectors_now(pg) -> list:
+    return connector_rows(pane_rows(_pane_section(pg, "CONNECTIONS"), "CONNECTIONS", ("CODING AGENTS", "SKILLS")))
+
+
+def connect(name, timeout=AUTH_WAIT_S):
+    """给一个连接器登录:点 Sign in → 截下授权链接 → 开到有登录态的 Chrome → 轮询到「Sign in」消失。
+
+    截链接而不是放行:Quick 会把它交给系统默认打开方式,落到哪个 Chrome 实例不可控(见 auth_browser.py)。
+    截下后回给 Quick 一个空结果,它就不会再开第二个窗口;登录是否完成以面板状态为准,不看浏览器页面。
+    """
+    import auth_browser as ab
+    try:
+        ab.target()   # 先确认有地方可开,再去点 Sign in(点了会生成一次性链接)
+    except ValueError as e:
+        _fail(str(e), 2)
+    got = []
+    pw,b,pg=_page()
+    try:
+        rows = _connectors_now(pg)
+        st = connector_state(rows, name)
+        if st is None:
+            _close_pane(pg)
+            near = [x.partition("  ")[2] for x in rows if name.lower() in x.lower()]
+            _fail(f"没有名为『{name}』的连接器(只认完整名字)" + (f";相近的:{' | '.join(near)}" if near else ",先跑 connectors 看清单"), 2)
+        if st == "connected":
+            _close_pane(pg); print(f"✓ {name} 已登录,不用再授权"); return
+
+        pg.evaluate(_JS_AUTH_HOOK)
+        try:
+            n = pg.evaluate(_JS_SIGN_IN, name)
+            if n != 1:
+                _fail(f"『{name}』的 Sign in 按钮有 {n} 个(应为 1),没有点")
+            for _ in range(40):
+                pg.wait_for_timeout(500)
+                got = pg.evaluate("() => window.__qcAuth.urls")
+                if got: break
+        finally:
+            pg.evaluate(_JS_AUTH_UNHOOK)
+        if not got:
+            _fail(f"点了 {name} 的 Sign in,20s 内没拿到授权链接")
+        try:
+            where = ab.open_url(got[0])
+        except ValueError as e:
+            _fail(str(e))
+        print(f"→ 授权页已在 {where} 打开;等 {name} 登录完成(最多 {timeout}s)…", flush=True)
+        t0, seen = time.time(), 0
+        while time.time() - t0 < timeout:
+            pg.wait_for_timeout(2500)
+            btn = _btn(pg, "Refresh connections")
+            # 直接 DOM click:刷新中按钮被转圈盖住,真实点击每次白等 8s
+            if btn.count(): btn.first.evaluate("b => b.click()"); pg.wait_for_timeout(1500)
+            # 连续两次都是 connected 才算 —— 刷新瞬间 Sign in 按钮可能短暂不在
+            seen = seen + 1 if connector_state(_connectors_now(pg), name) == "connected" else 0
+            if seen == 2:
+                _close_pane(pg); print(f"✓ {name} 已登录({time.time()-t0:.0f}s)"); return
+        _close_pane(pg)
+        _fail(f"{timeout}s 内 {name} 仍显示 Sign in —— 看一下刚打开的授权页是否在等你点同意或碰安全密钥", 3)
+    finally: b.close();pw.stop()
+
+
 def agent_label_name(label: str) -> str:
     """Switch agent 里选项的 aria-label 就是 agent 名;默认那个是「Quick, default」(纯函数,供测试)。"""
     return re.sub(r",\s*default$", "", (label or "").strip())
@@ -1255,14 +1389,14 @@ def main():
     elif c=="regenerate": regenerate()
     elif c=="list-chats": list_chats()
     elif c=="open-chat": open_chat(a[0])
-    elif c=="delete-chat": delete_chat(a[0], yes=opt("--yes"))
+    elif c=="delete-chat": delete_chat("--current" if opt("--current") else a[0], yes=opt("--yes"))
     elif c=="search-chats": search_chats(a[0])
     elif c=="export": export()
     elif c=="set-model": set_model(a[0])
     elif c=="set-effort": set_effort(a[0])
     elif c=="set-mode": set_mode(a[0])
     elif c=="attach": attach(a[0])
-    elif c=="add-folder": add_context_item("Local folders")
+    elif c=="add-folder": add_context_item("Folder access", "Local folders")
     elif c=="add-space": add_context_item("Spaces")
     elif c=="web-search-toggle": add_context_item("Web search")
     elif c=="nav": nav(a[0])
@@ -1291,6 +1425,7 @@ def main():
     elif c=="remove-folder": remove_folder()
     # Capabilities
     elif c=="refresh-connections": refresh_connections()
+    elif c=="connect": connect(a[0], int(a[1]) if len(a) > 1 else AUTH_WAIT_S)
     # My context
     elif c=="context-graph": context_graph(search=val("--search"))
     elif c=="context-memory": context_memory()

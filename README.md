@@ -11,11 +11,13 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-187%20(178%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-31%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-2.4.2-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-201%20(192%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-35%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.0.0-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
+
+**▶ [13-page deck](https://decks.aws.xin/quick-control/)** (Chinese) — how it drives Quick, how a portal is moved, how it is proven to work, how to start
 
 If you can click it in the Amazon Quick UI, you can automate it: send messages, read replies, generate dashboards, build apps, build flows, run deep research, manage spaces — and move a whole local HTML portal into a Space and a published App, section by section, with every step judged by state Quick itself maintains.
 
@@ -70,13 +72,35 @@ The full path from nothing to a drivable web channel — including the **human g
 
 ## ✨ What it can do
 
-- ✅ **Command coverage: desktop 59/62 · web 35/36** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
-- 🖥️ **62 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
+- ✅ **Command coverage: desktop 60/63 · web 35/36** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
+- 🖥️ **63 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
+- 🔑 **Connector sign-in in one command**: `connect "<name>"` opens the authorization page in the Chrome where you are already signed in and waits until Quick shows it connected (about 23 s each on two real connectors)
 - 🗣️ **Natural-language triggers**: Research deep dives, one-sentence app generation, scheduled Flows, chat agents
 - 🌐 **13 web areas**: Feed / Routines / Spaces / Dashboards / Research / Agents / Flows / Analyses … navigate, search, filter, sort, paginate, create, delete
 - 🧱 **Content pipeline**: HTML portal → Space → App, verified end to end on the redesigned UI (create 49 s · append 30–45 s per section · a choice question from Quick is detected within 20 s and the run stops for a human)
 - 🩺 **Read-only doctor**: `make doctor APP=<app_id>` checks CDP, sign-in, all 13 routes, the published page and the editor in one session — run it first whenever Quick changes
 - 📟 **Callable from higher-level scripts**: every script is a self-contained CLI; exit codes are the interface (0 ok · 1 failed · 2 bad args · 3 Quick asked a question · 4 entry point moved)
+
+---
+
+## 🔑 Connector sign-in
+
+When a connector (MCP) needs a sign-in, Quick hands the authorization page to the system default browser. With several Chrome instances running, macOS may deliver it to one that isn't signed in. `connect` captures the link and opens it in the profile you choose instead:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/connect-flow.en.dark.svg">
+  <img src="./docs/connect-flow.en.svg" alt="Connector sign-in flow" width="420">
+</picture>
+
+```bash
+cd scripts
+Q="uv run --with playwright python quick_ctl.py"
+$Q connectors                          # which connectors still need a sign-in
+$Q connect "<full connector name>"     # exit 0 = connected · 2 = no such name · 3 = waiting for you (consent, security key)
+uv run python auth_browser.py show     # which Chrome profile will be used
+```
+
+This grants a real authorization, so sign in only to connectors you need. No cookies or passwords are read, only `https` links are accepted, the one-time query string is never printed, and an unknown profile is an error rather than a silent switch to another account.
 
 ---
 
@@ -101,6 +125,8 @@ The full path from nothing to a drivable web channel — including the **human g
 | `QUICK_WEB_REGION` | `us-east-1` | Region your Quick web instance is in |
 | `QUICK_WEB_ACCOUNT` | `your-quick-account` (placeholder) | **Your Quick account name.** No real account is baked into the code — you must set this before using the web channel |
 | `QUICK_WEB_BASE` | composed from the two above | Override the whole start-URL prefix (setting this ignores region/account) |
+| `QUICK_AUTH_USER_DATA_DIR` | your everyday Chrome | Chrome data directory that opens connector sign-in pages |
+| `QUICK_AUTH_PROFILE` | last used profile | Profile directory name inside it (`Default`, `Profile 1`, …) |
 | `QUICK_UNAUTH_MARKERS` | `signin,login,authorize,oauth,sso` | Comma-separated URL markers that mean "signed out"; matching any one of them counts as signed out. Identity-provider domains differ per organization, so override as needed |
 
 ```bash
@@ -211,6 +237,7 @@ ls -la ~/.claude/skills/amazon-quick-control
 |---|---|
 | `quick_ctl.py` | Desktop CDP control, **62 commands**, port `:9333`. `settings-show` / `feed-sources` are read-only; `set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` skip the click when the value is already right and read it back otherwise. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
 | `chrome_as.py` | Web CDP control, **36 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
+| `auth_browser.py` | Open an `https` authorization link in a chosen Chrome profile (`show` / `open`); used by `connect` |
 | `web_urls.py` | **Single source** of the web URL convention (`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`) |
 | `web_ensure.py` | Bring-up and self-healing for the web channel: `ensure` / `status` / `login` / `doctor` / `restart` |
 | `pipeline_doctor.py` | Read-only health check of the web channel and the content pipeline; one session, JSON + exit code |
@@ -232,14 +259,15 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **187 tests** in total (178 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+Four layers, **201 tests** in total (192 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
 - **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
+- **Sign-in and attach** (`test_connect.py`): the Chrome profile never switches silently, only `https` links, whole-name matching for connectors and chats, attaching never overrides the color scheme
 - **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
 - **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
 - **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 36 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-**Mutation testing**: `tests/mutations.ini` registers 31 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+**Mutation testing**: `tests/mutations.ini` registers 35 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
 
 > Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
@@ -249,7 +277,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **178 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| No-real-machine layer | `-m "not realmachine"` | **192 passed / 0 skipped** — any skip here means a guardrail was silenced |
 | Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 
@@ -264,7 +292,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 ## ⚠️ Gotchas (learned the hard way)
 
 <details>
-<summary><b>Expand 13 field notes</b></summary>
+<summary><b>Expand 15 field notes</b></summary>
 
 1. **Debug ports only open at launch**: a running Chrome / Electron cannot have a debug port attached hot — it must be restarted with `--remote-debugging-port`. `quick_ctl.py ensure` handles that for the desktop; the web side launches with a persistent profile plus `--remote-debugging-port=9445`.
 2. **A LISTENing port is not a DevTools endpoint**: some local service listening on a port does not make it DevTools. We once read "the process wasn't launched with debug flags + an unrelated service holds the port" as "corporate policy blocks DevTools", and on the strength of that misreading locked the entire web channel into a convoluted workaround for nearly a release cycle. **Correct order of investigation: confirm the target process's launch flags first, and only then talk about external blocking.** Use `GET /json/version` returning browser info as the test — not `lsof`.
@@ -279,6 +307,8 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 11. **Read the base version before sending**: if the base can't be read (panel closed, or the `(已发布)` suffix wasn't recognized), every later section is reported as "not landed" even though it landed. The pipeline now opens the panel first and refuses to send without a base.
 12. **`page.url` lags behind in-app navigation**: after a client-side route change it can stay on the old value (3 of 14 runs), so "clicked but didn't arrive" was a false alarm. Ask the page instead: `page.evaluate("location.href")`.
 13. **Accessible names carry badges**: with unread items the sidebar button is named `Feed 1 1 unread`, so an exact match on `Feed` waits out the full 30 s timeout. Match the label plus an optional badge, and scope the lookup to the sidebar `<nav>` — feed cards have their own `Chat` buttons.
+14. **Playwright changes the color scheme when it attaches**: `connect_over_cdp` forces `prefers-color-scheme: light` and restores it on disconnect, so a dark Quick flashed white on every command (6 flips in 3 attaches). The desktop channel passes `no_defaults=True`: 0 flips.
+15. **Desktop requests may bypass the network layer**: since 1.2.5120 they go through Electron IPC, so `page.route` and response events never fire. To capture a result, wrap `Response.prototype.json` in the page; both transports pass through it.
 
 **Historical constraints from the early AppleScript implementation — gone since the move to CDP** (kept for the record):
 
@@ -318,7 +348,7 @@ rm -rf ~/Code/sample-quick-control
 
 ## 🔐 Security
 
-- **Never touches credentials**: this project does not read, store, or transmit any username / password / token / cookie. Signing in is done entirely by you, by hand, in the browser window that opens; the session is persisted by that profile directory itself.
+- **Never touches credentials**: this project does not read, store, or transmit any username / password / token / cookie. Signing in to Quick is done entirely by you, by hand, in the browser window that opens; `connect` only hands an authorization link to your own Chrome; the session is persisted by that profile directory itself.
 - **Loopback only**: every CDP connection goes to `127.0.0.1`, guarded by a unit test (`test_cdp_endpoint_uses_loopback`). **Do not** bind the debug port to `0.0.0.0` or forward it to the internet — that hands over control of the browser.
 - **The persistent profile directory holds a live session**: `~/.chrome-cdp-profile` contains session cookies. Treat it as sensitive data (don't back it up to a public repo, don't hand it to anyone else), and delete it via the Cleanup section when you're done.
 - **Destructive operations require explicit confirmation**: delete commands must carry `--confirm` or they refuse to run.

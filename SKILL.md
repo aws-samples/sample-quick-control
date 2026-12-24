@@ -77,19 +77,20 @@ make doctor APP=<app_id>       # 网页通道 + 流水线只读体检(Quick 改�
 |---|---|---|
 | 连接 | `ensure` `status` `screenshot` `map` | map = dump 当前屏所有可点元素 |
 | 对话 | `send` `ask` `type` `clear-input` `read [--full]` `stop` `new-chat` `regenerate` `wait-done` | `type` 只输入不发(现场演示用) |
-| 历史 | `list-chats` `open-chat` `delete-chat <完整标题> --yes` `search-chats` `export` | 删除只认完整标题、删后回读;`regenerate` = 编辑最后一条用户消息原样 Rerun |
-| 模型 | `set-model <Fast\|Balanced\|Smart>` `set-effort <Off\|Low\|Medium\|High>` `set-mode "<agent 名>"` | 模型菜单 → Thinking 子菜单;右侧 Feed 面板开着时模型按钮被收起,命令会先关面板;`set-mode` 新版 = 切换输入框左上的 agent |
-| 上下文 | `attach <文件>` `add-folder` `add-space` `web-search-toggle` | Web search 是就地开关(回读勾选);Local folders / Spaces 点了弹对话框 |
+| 历史 | `list-chats` `open-chat` `delete-chat <完整标题>\|--current --yes` `search-chats` `export` | 删除只认完整标题、删后回读;`regenerate` = 编辑最后一条用户消息原样 Rerun |
+| 模型 | `set-model <Fast\|Balanced\|Smart>` `set-effort <Low\|Medium\|High>` `set-mode "<agent 名>"` | 模型菜单 → Thinking 子菜单,档位随模型变,不在场的退 2 并列出可选;右侧 Feed 面板开着时模型按钮被收起,命令会先关面板;`set-mode` 新版 = 切换输入框左上的 agent |
+| 上下文 | `attach <文件>` `add-folder` `add-space` `web-search-toggle` | Web search 是就地开关(回读勾选);Folder access / Spaces 点了弹对话框 |
 | 导航 | `nav <Chat\|Feed\|Library\|Customize\|Routines\|Apps\|Spaces\|Mission control>` `settings <Settings\|My context\|Capabilities\|My computer>` | 旧名自动映射(`NAV_ALIAS`);Settings / My context 在用户菜单,Capabilities = 「Manage data sources and connections」 |
 | 功能区 | `feed [--ask]` `feed-done` `agents [--search]` `run-agent <名>` `mission [--filter All\|Needs input]` `routines [--search]` `run-routine <名> --yes` `connectors [--search]` `artifacts` | Mission control 是开关面板(已开不再点);Schedules → `routines` |
 | 消息操作 | `msg-copy` `msg-reply` `msg-edit` `msg-react` | 回复上 = Copy / Add reaction / Speak message;用户消息上 = Copy / Reply in thread / Edit message。找不到退 1 |
+| 登录连接器 | `connect "<完整名>" [超时秒]` | 截下授权链接,开到**日常 Chrome**(有登录态),等面板变成已连接;已登录直接退 0,超时退 3。换浏览器:`QUICK_AUTH_USER_DATA_DIR` / `QUICK_AUTH_PROFILE`;单独开链接:`auth_browser.py open <https>` |
 | 数据面板 | `connectors` `list-folders` `refresh-connections` `add-folder-dialog` | 右侧「All data and apps」面板,读完关回去;🔴 面板里的「Delete knowledge graph」永不点(`PANE_NEVER_CLICK`) |
 | 已退役(退 4) | `task-list` `session-tabs` `msg-more` `remove-folder` `set-feed-interval` `clear-all-data` | 新版无入口,不猜 |
 | 记忆 | `context-graph [--search]` `context-memory` `refresh-graph` | My context 两个标签每次显式选(状态跨命令保留) |
 | 个性化 | `settings-show`(只读 JSON) `set-theme <Light\|Dark\|System>` `set-send-key <Enter\|Cmd+Enter\|Ctrl+Enter>` `set-browser <名>` `set-response-pref "<文本>"` `feed-sources`(只读) `toggle-feed-source <名> [on\|off]` | Settings 子页 Appearance / General / Chat + Feed「More feed actions → Feed settings」。已是目标值不点,改完回读;选项按「完全相等 → 唯一前缀」对,对不上退 2。`set-feed-interval` / `clear-all-data` 新版已无 ⇒ 退 4 |
 | 逃生舱 | `click "<文字>"` `click-role "<label>"` `eval "<js>"` `wait-idle` | |
 
-桌面端 UI 2026-12-15 按新版逐区复验(导航 / feed / mission / routines / 设置 / 记忆 / 连接器,只读,各 2–4s);2026-12-16 个性化与模型命令真机往返验证(改 → 回读 → 改回)。地址判断用 `location.href`,不用 `pg.url`(SPA 内跳转后会滞后)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。**逐条覆盖度**:`docs/coverage.md`(`tools/cmd_coverage.py`;CI 核对命令清单 / 帮助 / 登记表一致,`--strict` 要求每条在当前 Quick 版本上验过)。
+桌面端 UI 2026-12-15 按新版逐区复验(导航 / feed / mission / routines / 设置 / 记忆 / 连接器,只读,各 2–4s);2026-12-16 个性化与模型命令真机往返验证(改 → 回读 → 改回)。地址判断用 `location.href`,不用 `pg.url`(SPA 内跳转后会滞后)。界面元素采集:`map_screen.py` / `crawl_all.py` → `/tmp/quickmap/*.json`。全能力自检:`verify_all.py`。**接入 `:9333` 一律 `no_defaults=True`**(否则 Playwright 强制浅色,Quick 黑白闪)。**逐条覆盖度**:`docs/coverage.md`(`tools/cmd_coverage.py`;CI 核对命令清单 / 帮助 / 登记表一致,`--strict` 要求每条在当前 Quick 版本上验过)。
 
 ### 桌面 vs 网页:谁能做什么
 

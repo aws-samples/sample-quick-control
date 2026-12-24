@@ -1,0 +1,100 @@
+{
+ "kind": "flowchart",
+ "direction": "TB",
+ "theme": "aws",
+ "title": "连接器登录：授权页开到有登录态的 Chrome",
+ "subtitle": "截下 Quick 的授权链接，不让系统随便挑一个 Chrome 窗口",
+ "footer": "完成与否只看 Quick 面板，不看浏览器页面 · 不读 cookie 与密码 · 链接里的一次性参数不打印",
+ "nodes": [
+  {
+   "id": "cmd",
+   "label": "connect <名称>",
+   "icon": "glyph:terminal",
+   "sub": "只认完整名字"
+  },
+  {
+   "id": "known",
+   "label": "已登录？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "link",
+   "label": "点 Sign in，截链接",
+   "icon": "glyph:audit",
+   "sub": "Response.json() 这一层"
+  },
+  {
+   "id": "open",
+   "label": "日常 Chrome 打开",
+   "icon": "glyph:browser",
+   "sub": "auth_browser.py"
+  },
+  {
+   "id": "poll",
+   "label": "连续两次已连接？",
+   "icon": "glyph:decision",
+   "shape": "diamond"
+  },
+  {
+   "id": "done",
+   "label": "登录完成",
+   "icon": "glyph:shield",
+   "sub": "退 0"
+  },
+  {
+   "id": "stop",
+   "label": "停下 · 等人处理",
+   "icon": "glyph:user",
+   "sub": "超时退 3",
+   "pulse": true
+  },
+  {
+   "id": "skip",
+   "label": "不用授权",
+   "icon": "glyph:action",
+   "sub": "退 0"
+  }
+ ],
+ "edges": [
+  {
+   "from": "cmd",
+   "to": "known",
+   "flow": "control"
+  },
+  {
+   "from": "known",
+   "to": "skip",
+   "flow": "control",
+   "label": "是"
+  },
+  {
+   "from": "known",
+   "to": "link",
+   "flow": "write",
+   "label": "否"
+  },
+  {
+   "from": "link",
+   "to": "open",
+   "flow": "write"
+  },
+  {
+   "from": "open",
+   "to": "poll",
+   "flow": "read"
+  },
+  {
+   "from": "poll",
+   "to": "done",
+   "flow": "control",
+   "label": "是"
+  },
+  {
+   "from": "poll",
+   "to": "stop",
+   "flow": "error",
+   "label": "超时"
+  }
+ ]
+}

@@ -4,7 +4,7 @@
 
 | 通道 | 命令 | pass | moved(新版无入口,退 4) | fail | 未验 |
 |---|---|---|---|---|---|
-| desktop | 62 | 53 | 6 | 0 | 3 |
+| desktop | 63 | 54 | 6 | 0 | 3 |
 | web | 36 | 34 | 1 | 0 | 1 |
 
 档位:`read` 只读,自动探针随时可跑;`moved` 新版已无入口,自动探针验证它退 4;`roundtrip` 会改设置,探针改完回读再复原(run --tier roundtrip);`chat` 在一个探针对话里跑,最后删掉该对话;`asset` 在沙盒资产上跑(探针空间 / 沙盒 App),跑完复原或删除;`manual` 不可自动:要人工(系统选择器、选人)或会改真实数据,只能人工记账
@@ -13,68 +13,69 @@
 
 | 命令 | 档位 | 结果 | 日期 | 版本 | 方式 | 备注 |
 |---|---|---|---|---|---|---|
-| `add-folder` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
+| `add-folder` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `add-folder-dialog` | manual | — | — | — | — | 弹出 macOS 系统文件夹选择器,要人工选 |
-| `add-space` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `agents` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `artifacts` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `attach` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `clear-all-data` | moved | moved | 2026-12-17 | 1.2.4760 | auto:moved |  |
-| `clear-input` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `click` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `click-role` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `connectors` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `context-graph` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `context-memory` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `delete-chat` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `ensure` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `eval` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `export` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `feed` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
+| `add-space` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `agents` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `artifacts` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `attach` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `clear-all-data` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `clear-input` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `click` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `click-role` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `connect` | manual | pass | 2026-12-24 | 1.2.5120 | manual | 真机授权 2 个连接器,各约 23s,待登录数 8→7 |
+| `connectors` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `context-graph` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `context-memory` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `delete-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `ensure` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `eval` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `export` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `feed` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `feed-done` | manual | — | — | — | — | 会把一张真实的 feed 卡标记完成(不可撤销);只验了「找不到 / 多于一张就不点」 |
-| `feed-sources` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `list-chats` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `list-folders` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `map` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `mission` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `msg-copy` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `msg-edit` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `msg-more` | moved | moved | 2026-12-17 | 1.2.4760 | auto:moved |  |
-| `msg-react` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `msg-reply` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `nav` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `new-chat` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `open-chat` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `read` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `refresh-connections` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `refresh-graph` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `regenerate` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `remove-folder` | moved | moved | 2026-12-17 | 1.2.4760 | auto:moved |  |
-| `routines` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `run-agent` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
+| `feed-sources` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `list-chats` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `list-folders` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `map` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `mission` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `msg-copy` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `msg-edit` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `msg-more` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `msg-react` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `msg-reply` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `nav` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `new-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `open-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `read` | read | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `refresh-connections` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `refresh-graph` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `regenerate` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `remove-folder` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `routines` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `run-agent` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `run-routine` | manual | — | — | — | — | 真实执行例程(可能发邮件 / 写数据) |
-| `screenshot` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `search-chats` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `send` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `session-tabs` | moved | moved | 2026-12-17 | 1.2.4760 | auto:moved |  |
-| `set-browser` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `set-effort` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `set-feed-interval` | moved | moved | 2026-12-17 | 1.2.4760 | auto:moved |  |
-| `set-mode` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `set-model` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `set-response-pref` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `set-send-key` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `set-theme` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `settings` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `settings-show` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `status` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `stop` | chat | pass | 2026-12-17 | 1.2.4760 | auto:chat |  |
-| `task-list` | moved | moved | 2026-12-17 | 1.2.4760 | auto:moved |  |
-| `toggle-feed-source` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `type` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
-| `wait-done` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `wait-idle` | read | pass | 2026-12-17 | 1.2.4760 | auto:read |  |
-| `web-search-toggle` | roundtrip | pass | 2026-12-17 | 1.2.4760 | auto:roundtrip |  |
+| `screenshot` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `search-chats` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `send` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `session-tabs` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `set-browser` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `set-effort` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `set-feed-interval` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `set-mode` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `set-model` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `set-response-pref` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `set-send-key` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `set-theme` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `settings` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `settings-show` | read | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `status` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `stop` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `task-list` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `toggle-feed-source` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `type` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `wait-done` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `wait-idle` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `web-search-toggle` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 
 ## web
 

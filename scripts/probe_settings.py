@@ -7,7 +7,7 @@ PORT=os.environ.get("QUICK_CDP_PORT","9333")
 MAPJS=open(os.path.join(os.path.dirname(__file__),"crawl_all.py")).read().split('MAPJS = r"""')[1].split('"""')[0]
 
 def connect():
-    p=sync_playwright().start(); b=p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
+    p=sync_playwright().start(); b=p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}", no_defaults=True)   # 不覆盖深浅色,见 quick_ctl._page
     pg=None
     for c in b.contexts:
         for page in c.pages:

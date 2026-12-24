@@ -2,7 +2,7 @@
  "kind": "architecture",
  "direction": "LR",
  "theme": "aws",
- "title": "sample-quick-control v2.4 · 双目标 · 单协议",
+ "title": "sample-quick-control · 双目标 · 单协议",
  "subtitle": "调用方 → 脚本层 → 本机两个 CDP 目标 → Amazon Quick；所有连接只走 127.0.0.1",
  "footer": "判据唯一实现在 app_editor.py：版本号只认单个按钮 · 确认按钮精确匹配 · 反问即停 · 账户名来自 QUICK_WEB_ACCOUNT",
  "groups": [
@@ -37,18 +37,18 @@
    "layer": 0
   },
   {
-   "id": "you",
-   "label": "你的脚本",
-   "sub": "subprocess · 退出码即接口",
-   "icon": "glyph:terminal",
-   "group": "caller",
-   "layer": 0
-  },
-  {
    "id": "repo",
    "label": "内容仓",
    "sub": "本地 HTML 门户",
    "icon": "glyph:doc",
+   "group": "caller",
+   "layer": 0
+  },
+  {
+   "id": "you",
+   "label": "你的脚本",
+   "sub": "subprocess · 退出码即接口",
+   "icon": "glyph:terminal",
    "group": "caller",
    "layer": 0
   },
@@ -61,18 +61,18 @@
    "layer": 1
   },
   {
-   "id": "qctl",
-   "label": "quick_ctl.py",
-   "sub": "桌面端全量驱动",
-   "icon": "glyph:terminal",
-   "group": "skill",
-   "layer": 1
-  },
-  {
    "id": "pipe",
    "label": "内容流水线",
    "sub": "app_fill · app_feed_* · doctor",
    "icon": "glyph:batch",
+   "group": "skill",
+   "layer": 1
+  },
+  {
+   "id": "qctl",
+   "label": "quick_ctl.py",
+   "sub": "桌面端全量驱动",
+   "icon": "glyph:terminal",
    "group": "skill",
    "layer": 1
   },
@@ -89,6 +89,14 @@
    "id": "chrome",
    "label": "CDP Chrome",
    "sub": ":9445 · 持久 profile",
+   "icon": "glyph:browser",
+   "group": "local",
+   "layer": 3
+  },
+  {
+   "id": "day",
+   "label": "日常 Chrome",
+   "sub": "授权页 · 已登录",
    "icon": "glyph:browser",
    "group": "local",
    "layer": 3
@@ -162,10 +170,16 @@
    "flow": "request"
   },
   {
-   "from": "chrome",
+   "from": "web",
    "to": "sso",
    "flow": "aux",
    "static": true
+  },
+  {
+   "from": "qctl",
+   "to": "day",
+   "flow": "aux",
+   "label": "授权页"
   }
  ]
 }
