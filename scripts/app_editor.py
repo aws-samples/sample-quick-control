@@ -416,6 +416,25 @@ def editor_page(browser, app_id: str):
     return pg
 
 
+def _claim_tab(ctx, fresh: list, target_id: str, timeout_s: float = 20):
+    """在新出现的标签里找 target id 相同的那个。别的命令同时开的标签不碰。"""
+    seen: dict = {}
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout_s:
+        for p in list(fresh):
+            if id(p) not in seen:
+                try:
+                    s = ctx.new_cdp_session(p)
+                    seen[id(p)] = s.send("Target.getTargetInfo")["targetInfo"]["targetId"]
+                    s.detach()
+                except Exception:      # 别人的标签可能刚开就关了;认不出就跳过,认不到自己的会超时报错
+                    seen[id(p)] = None
+            if seen[id(p)] == target_id:
+                return p
+        (ctx.pages or fresh)[0].wait_for_timeout(100)
+    raise TimeoutError(f"{timeout_s:.0f}s 内没等到标签 {target_id[:8]}")
+
+
 def open_tab(browser, url: str):
     """开新标签。CDP 连接下 `browser.new_page()` 不可用(Browser context management is not supported),
     走 CDP HTTP `PUT /json/new?<url>`。
@@ -423,17 +442,25 @@ def open_tab(browser, url: str):
     ⚠️ 不能按 URL 找回(2026-12-15 真机踩过两次):① 编辑页一开就重定向,URL 对不上 → 找不到;
     ② 按前缀匹配会命中**已有的同 URL 旧标签** → 看似成功,实际拿的不是新开的那个(调用方随后 close 掉了别人的标签)。
     ⚠️ 也不能 `time.sleep` 轮询 `pages`:同步 API 下 sleep 阻塞事件循环,新 page 事件进不来,列表永远不变。
-    ⇒ 用 playwright 原生的 `context.expect_page()` 等新标签事件。
+    ⚠️ 也不能「等到的第一个新标签就是我的」(2026-12-24 真机):两个命令同时开标签,各自拿到对方那个,一方关掉就断了另一方。
+    ⇒ 收下所有新标签事件,按 target id 认领。
     """
     ctx = browser.contexts[0]
-    req = urllib.request.Request(f"{CDP}/json/new?{urllib.parse.quote(url, safe=':/?=&')}", method="PUT")
+    fresh: list = []
+
+    def on_page(p) -> None:          # playwright 要往回调上挂属性,不能直接传 fresh.append
+        fresh.append(p)
+
+    ctx.on("page", on_page)
     try:
-        with ctx.expect_page(timeout=20000) as info:
-            with urllib.request.urlopen(req, timeout=10) as r:
-                target = json.loads(r.read().decode())
+        req = urllib.request.Request(f"{CDP}/json/new?{urllib.parse.quote(url, safe=':/?=&')}", method="PUT")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            target = json.loads(r.read().decode())
+        page = _claim_tab(ctx, fresh, target["id"])
     except Exception as e:
-        raise RuntimeError(f"open_tab: 20s 内没等到新标签事件({type(e).__name__}: {str(e)[:80]})") from e
-    page = info.value
+        raise RuntimeError(f"open_tab: 没拿到新标签({type(e).__name__}: {str(e)[:80]})") from e
+    finally:
+        ctx.remove_listener("page", on_page)
     print(f"    (open_tab: 新标签 target {target.get('id', '?')[:8]})", flush=True)
     return page
 

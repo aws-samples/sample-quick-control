@@ -1,0 +1,132 @@
+"""页面里跑的那些 JS,放进真浏览器对着固定 HTML 测。
+
+为什么单独一套:单测只能测 Python 部分,选择器和取文字的 JS 以前只有真机能验。这里的 HTML 是按真机结构手写的最小样本,
+名字全是假的。要 Chromium:本机用装好的 Chrome,CI 里 `playwright install chromium`。
+
+  uv run --with pytest --with playwright python -m pytest tests_browser -q
+"""
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for d in ("tools", "scripts"):
+    sys.path.insert(0, os.path.join(ROOT, d))
+
+import area_engine as ae  # noqa: E402
+import chat_dom as cd  # noqa: E402
+import quick_chat as qc  # noqa: E402
+import ui_inventory as ui  # noqa: E402
+import web_bi as wb  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def browser():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        channel = None if os.environ.get("CI") else "chrome"
+        b = pw.chromium.launch(channel=channel, headless=True)
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def page(browser):
+    p = browser.new_page()
+    yield p
+    p.close()
+
+
+def show(page, body: str):
+    page.set_content(f"<main>{body}</main>")
+    return page
+
+
+TABLE = """<table><thead><tr><th>Name</th></tr></thead><tbody>
+ <tr><td><a href="https://x.test/d/1">季度报表</a></td><td><button aria-label="季度报表 的操作" aria-haspopup="menu">…</button></td></tr>
+ <tr><td><a href="https://x.test/d/2">Alpha</a></td><td><button role="switch" aria-checked="true" aria-label="Toggle Alpha">.</button></td></tr>
+ <tr><td colspan="2">No results found</td></tr></tbody></table>"""
+
+
+def test_rows_from_a_table(page):
+    rs = ae.rows(show(page, TABLE))
+    assert [(r["name"], r["hasMenu"], r["sw"]) for r in rs] == [("季度报表", True, None), ("Alpha", False, True)]
+    assert page.evaluate(wb.JS_HREF, 0) == "https://x.test/d/1"
+
+
+def test_rows_from_a_data_grid_with_unlabelled_menu(page):
+    # 数据区:MUI 表格,行菜单按钮没有文字也没有 aria-label,只有 data-automation-id
+    rs = ae.rows(show(page, """<div role="grid"><div role="row"><div role="columnheader">名称</div></div>
+      <div role="row"><div role="cell"><a href="/d">demo.sales</a></div><div role="cell"><button data-automation-id="context_menu_dataset">.</button></div></div></div>"""))
+    assert [(r["name"], r["hasMenu"]) for r in rs] == [("demo.sales", True)]
+
+
+def test_empty_loading_and_failed_look_different(page):
+    show(page, "<p>没有找到匹配的数据集</p>")
+    assert page.evaluate(ae.JS_SAYS_EMPTY) and page.evaluate(ae.JS_FAILED) is None
+    show(page, "<div><span>无法加载技能</span><button>重试</button></div>")
+    assert "无法加载" in page.evaluate(ae.JS_FAILED)
+    show(page, "<h1>数据集</h1>")
+    assert not page.evaluate(ae.JS_SAYS_EMPTY)                    # 标题出来了、行还没来:不能快判为空
+
+
+CHAT = """<div class="message user" data-message-id="m1"><div class="message-content">17*23?</div></div>
+ <div class="message assistant" data-message-id="m2"><button>Quick</button><div class="message-content">391</div></div>"""
+THREAD = """<div class="_dockContent_1"><div class="message user"><div class="message-content">6*7?</div></div>
+ <div class="message assistant"><div class="message-content">42</div></div><textarea placeholder="Reply in thread..."></textarea></div>"""
+
+
+def test_messages_skip_the_open_thread_panel(page):
+    show(page, CHAT + THREAD)
+    got = page.evaluate(cd.JS_MSGS)
+    assert [m["text"] for m in got] == ["17*23?", "391"]
+    assert cd.reply_to("17*23?", got) == "391"
+    assert [m["text"] for m in page.evaluate(qc.JS_THREAD)] == ["6*7?", "42"]
+
+
+def test_streaming_reply_is_marked_live(page):
+    show(page, '<div class="message assistant streaming"><div class="message-content">写到一</div></div>')
+    assert page.evaluate(cd.JS_MSGS)[0]["live"]
+
+
+def test_export_capture_never_navigates_or_downloads(page):
+    show(page, "<p>x</p>")
+    page.evaluate(cd.JS_CATCH)
+    seen = []
+    page.on("download", lambda d: seen.append(d))
+    text = page.evaluate("""async () => { const u = URL.createObjectURL(new Blob(['# 标题'], {type: 'text/markdown'}));
+      const a = document.createElement('a'); a.href = u; a.download = 'x.md'; document.body.append(a); a.click(); return await window.__qcx.text() }""")
+    page.wait_for_timeout(300)
+    assert text == "# 标题" and not seen and page.locator("p").count() == 1
+    page.evaluate("() => window.__qcr()")
+    assert page.evaluate("() => URL.createObjectURL(new Blob(['a'])).startsWith('blob:')")          # 用完还原
+
+
+def test_approvals_list_only_what_waits_for_a_person(page):
+    show(page, """<div role="dialog">Mission control
+      <section><p>Allow tool X?</p><button>Deny</button><button aria-label="Open in chat: 对话甲">o</button></section>
+      <section><p>Done</p><button aria-label="Open in chat: 对话乙">o</button></section></div>""")
+    assert qc.approval_lines(page.evaluate(qc.JS_APPROVALS)) == ["对话甲\tAllow tool X?"]
+
+
+def test_inventory_scan_hides_names_inside_rows(page):
+    show(page, TABLE + '<button aria-label="刷新">r</button>')
+    names = [r["name"] for r in ae.rows(page)]
+    got = {ui.normalize(x.partition("|")[2], names if x.startswith("row|") else []) for x in page.evaluate(ui.JS_SCAN)}
+    assert "刷新" in got and not any("季度报表" in x or "Alpha" in x for x in got)
+
+
+def test_sheet_names(page):
+    show(page, '<div data-automation-id="sheetTabsContainer"><div role="tab">总览</div><div role="tab">明细</div></div>')
+    assert page.evaluate(wb.JS_SHEETS) == ["总览", "明细"]
+
+
+def test_confirm_clicks_only_the_dialog_that_names_the_item(page):
+    """确认框写的不是这个名字、或同名按钮不唯一 ⇒ 不点。"""
+    page.set_content("""<button onclick="window.hit='page'">Delete</button>
+      <div role="alertdialog"><p>"probe.md" will be removed</p><button>Cancel</button><button onclick="window.hit='dlg'">Delete</button></div>""")
+    assert page.evaluate(ae.JS_CONFIRM, ["other.md", "Delete"]) is False
+    assert page.evaluate("() => window.hit") is None
+    assert page.evaluate(ae.JS_CONFIRM, ["probe.md", "Delete"]) is True
+    assert page.evaluate("() => window.hit") == "dlg"

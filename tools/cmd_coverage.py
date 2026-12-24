@@ -91,8 +91,8 @@ SPEC: dict[str, dict[str, Spec]] = {
         "feed-sources": Spec(R, (S("feed-sources", expect=r"(?m)^(on|off) "),)),
         "settings-show": Spec(R, (S("settings-show", expect=r'"effort"'),)),
         "eval": Spec(R, (S("eval", "1+1", expect=r"^2$"),)),
-        "wait-idle": Spec(R, (S("wait-idle", "5"),)),
-        "wait-done": Spec(R, (S("wait-done", "3", rc=1, expect=r"TIMEOUT"),)),   # 空闲时等不到「开始」⇒ 超时必须退 1
+        "wait-idle": Spec(R, (S("wait-idle", "15"),)),
+        "wait-done": Spec(R, (S("wait-done", "3", rc=5, expect=r"TIMEOUT"),)),   # 空闲时等不到「开始」⇒ 超时必须退 5
         "click-role": Spec(R, (S("click-role", "Chat"),)),
         "click": Spec(R, (S("click", "Chat"),)),
         "refresh-connections": Spec(R, (S("refresh-connections", expect=r"✓"),)),
@@ -101,8 +101,9 @@ SPEC: dict[str, dict[str, Spec]] = {
         "area-menu": Spec(R, (S("area-menu", "apps", "QC Sandbox", expect=r"(?m)^Delete"),)),
         "area-do": Spec(R, (S("area-do", "apps", "QC Sandbox", "Copy link", expect="✓"), S("area-do", "apps", "QC Sandbox", "Delete", rc=2))),
         "calendar": Spec(R, (S("calendar"),)),
+        "approvals": Spec(R, (S("approvals"),)),
+        "slash": Spec(R, (S("new-chat"), S("slash", expect=r"(?m)^/export"), S("eval", "()=>document.querySelector('textarea').value", expect=r'^""$'))),
         "task-list": Spec(M, (S("task-list", rc=4),)),
-        "session-tabs": Spec(M, (S("session-tabs", rc=4),)),
         "msg-more": Spec(M, (S("msg-more", rc=4),)),
         "remove-folder": Spec(M, (S("remove-folder", rc=4),)),
         "set-feed-interval": Spec(M, (S("set-feed-interval", "1h", rc=4),)),
@@ -111,15 +112,16 @@ SPEC: dict[str, dict[str, Spec]] = {
         **{c: Spec("roundtrip") for c in ("set-model", "set-effort", "set-theme", "set-send-key", "set-browser",
                                           "set-response-pref", "toggle-feed-source", "web-search-toggle", "set-mode",
                                           "type", "clear-input", "refresh-graph",
-                                          "area-toggle", "favorite", "setting", "incognito", "todos")},
+                                          "area-toggle", "favorite", "setting", "incognito", "todos",
+                                          "create-space", "rename")},
         # ↓ 探针对话里跑,结束删对话
         **{c: Spec("chat") for c in ("new-chat", "send", "stop", "regenerate", "open-chat", "delete-chat", "export",
                                      "attach", "add-space", "add-folder", "run-agent", "msg-copy", "msg-react",
-                                     "msg-reply", "msg-edit", "rename-chat", "chat-do")},
+                                     "msg-reply", "msg-edit", "rename-chat", "chat-do",
+                                     "context-usage", "recap", "sources", "session-tabs", "compact")},
         "feed-done": Spec("manual", why="会把一张真实的 feed 卡标记完成(不可撤销);只验了「找不到 / 多于一张就不点」"),
         "feed-reply": Spec("manual", why="草稿写在真实邮件的回复框里(不发送),要挑一张邮件卡、看完再丢弃"),
         "connect-all": Spec("manual", why="会给所有未登录的连接器做真实授权;不加 --yes 只列清单"),
-        "rename": Spec("manual", why="桌面端的空间列表不含自己新建的空间,没有可随建随删的可重命名条目;同一实现由网页版的探针空间自动验"),
         "run-routine": Spec("manual", why="真实执行例程(可能发邮件 / 写数据)"),
         "connect": Spec("manual", why="会真的给一个连接器授权(OAuth 同意),不能每次发版都挑一个来授"),
         "add-folder-dialog": Spec("manual", why="弹出 macOS 系统文件夹选择器,要人工选"),
@@ -156,11 +158,13 @@ SPEC: dict[str, dict[str, Spec]] = {
             "fill": (S("goto", "spaces"), S("fill", "quicksight", "搜索空间", "QC"), S("fill", "quicksight", "搜索空间", "")),
         }.items()},
         "help": Spec(M, (S("help", rc=4),)),
-        "area": Spec(R, (S("area", "apps", expect=r"(?m)^(★ )?QC Sandbox$"), S("area", "skills", expect=r"\[(开|关)\]"), S("area", "nosuch", rc=2))),
+        "area": Spec(R, (S("area", "apps", expect=r"(?m)^(★ )?QC Sandbox$"), S("area", "skills", expect=r"\[(开|关)\]"), S("area", "nosuch", rc=2),
+                         S("area", "data", "--json", expect=r'"name": "'))),          # 冷加载 20 秒的区:没到不能报成没有
         "area-menu": Spec(R, (S("area-menu", "apps", "QC Sandbox", expect=r"删除|Delete"),)),
-        "chat-list": Spec(R, (S("chat-list"),)),
+        "chat-list": Spec(R, (S("chat-list"), S("chat-list", "--json", expect=r"^\["))),
         **{c: Spec("asset") for c in ("area-do", "area-toggle", "favorite", "rename", "chat-new", "chat-send", "chat-read",
-                                      "chat-stop", "chat-open", "chat-delete", "create")},
+                                      "chat-stop", "chat-open", "chat-delete", "create", "chat-attach", "chat-export",
+                                      "dashboard", "dashboard-pdf", "dataset")},
         "create-space": Spec("asset"), "delete-space": Spec("asset"),
         "app-edit": Spec("asset"), "publish-app": Spec("asset"), "approve-prompts": Spec("asset"),
         "create-app": Spec("asset"), "delete-app": Spec("asset"),   # 建一个探针 App 随即删掉(2026-12-17 有了 delete-app)
@@ -296,10 +300,11 @@ def render_report(data: dict) -> str:
 
 
 # ───────── 真机 ─────────
-def _run_cli(cli: str, argv: tuple, timeout: int = 240) -> tuple[int, str]:
+def _run_cli(cli: str, argv: tuple, timeout: int = 240, want: int = 0) -> tuple[int, str]:
+    env = {**os.environ, **({"QUICK_NO_TRACE": "1"} if want else {})}      # 预期就要失败的步骤,不留现场截图
     cmd = ["uv", "run", "--with", "playwright", "python", os.path.join(ROOT, CLIS[cli]), *argv]
     try:
-        p = subprocess.run(cmd, cwd=os.path.join(ROOT, "scripts"), capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, cwd=os.path.join(ROOT, "scripts"), capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return 124, ""
     return p.returncode, (p.stdout or "") + (p.stderr or "")
@@ -323,7 +328,7 @@ def run(data: dict, tiers: set, only: set | None, clis: tuple = tuple(CLIS)) -> 
                 continue
             ok, why = True, ""
             for st in sp.steps:
-                rc, out = _run_cli(cli, st.argv)
+                rc, out = _run_cli(cli, st.argv, want=st.rc)
                 if rc != st.rc or (st.expect and not re.search(st.expect, out.strip(), re.M)):
                     ok, why = False, f"{st.argv[0]}: rc={rc}(应为 {st.rc})"   # 不记参数(见 Seq.step)
                     break
@@ -343,7 +348,7 @@ class Seq:
         self.cli, self.data, self.bad, self.ran, self.n = cli, data, {}, [], {}
 
     def step(self, cmd: str, *argv, rc: int = 0, expect: str | None = None, timeout: int = 300) -> str:
-        code, out = _run_cli(self.cli, argv, timeout)
+        code, out = _run_cli(self.cli, argv, timeout, rc)
         self.n[cmd] = self.n.get(cmd, 0) + 1
         ok = code == rc and (expect is None or re.search(expect, out.strip(), re.M))
         if cmd not in self.ran:
@@ -421,6 +426,10 @@ def run_roundtrip(data: dict) -> int:
     todo = "QCPROBE-todo-" + dt.datetime.now().strftime("%m%d%H%M")
     q.step("todos", "todos", "add", todo, expect="✓")
     q.step("todos", "todos", "delete", todo, expect="✓")
+    space = "QCPROBE-space-" + dt.datetime.now().strftime("%m%d%H%M") + "-d"
+    q.step("create-space", "create-space", space, "probe", expect="✓ 已建空间")
+    q.step("rename", "rename", "spaces", space, space + "-r", expect="✓")
+    q.step("rename", "area-do", "spaces", space + ("-r" if "rename" not in q.bad else ""), "Delete space", "--yes", expect="✓ 已删除")
     q.step("todos", "area", "feed", expect=r"(?m)^(?!\(没有条目\)).+")          # 信息流不许停在 To-dos 上
     after = _json_tail(q.step("settings-show", "settings-show"))
     if after != base:
@@ -447,21 +456,34 @@ def run_chat(data: dict) -> int:
     title = None
     try:
         q.step("new-chat", "new-chat", expect="✓")
-        q.step("send", "send", f"{tag}: reply with exactly the two letters OK and nothing else", expect=r"OK")
+        q.step("send", "send", f"{tag}: reply with only the result of 17*23", "--json", expect=r'"reply": "391"')   # 答案不在提问里,才证明读到的是回复
         first = _json_tail(q.step("send", "status"))
         title = first.get("chat_title")
         q.step("read", "read", expect=tag)
         q.step("msg-copy", "msg-copy", expect="✓")
         q.step("msg-react", "msg-react", expect="✓"); q.step("msg-react", "eval", ESC)
-        q.step("msg-reply", "msg-reply", expect="✓"); q.step("msg-reply", "eval", ESC)
-        q.step("msg-edit", "msg-edit", expect="✓")
+        q.step("msg-reply", "msg-reply", f"{tag}: reply with only the result of 9*8", expect=r"^72$")
+        q.step("msg-edit", "msg-edit", f"{tag}: reply with only the result of 18*21", expect=r"^378$")
         q.step("regenerate", "regenerate", expect="✓")
-        q.step("export", "export", expect="✓"); q.step("export", "eval", ESC)
+        md = f"/tmp/{tag}.md"
+        q.step("export", "export", md, expect="✓ 已导出")
+        q.step("export", "export", md, rc=2)                                       # 不覆盖已有文件
+        if not (os.path.exists(md) and "378" in open(md, encoding="utf-8").read()):
+            q.bad["export"] = "导出的文件里没有这次的回答"
+        q.step("context-usage", "context-usage", expect=r"已用 [\d.]+%")
+        q.step("recap", "recap", expect=r"\S")
+        q.step("sources", "sources")
+        q.step("session-tabs", "session-tabs")
+        q.step("compact", "compact", rc=2)                                         # 没 --yes ⇒ 拒绝
         q.step("attach", "attach", "/tmp/qcprobe.txt", expect="✓")
         q.step("add-space", "add-space", expect="✓")
         q.step("add-folder", "add-folder", expect="✓")
         q.step("run-agent", "run-agent", "Quick", expect="✓"); q.step("run-agent", "clear-input")
-        q.step("stop", "send", f"{tag}: write a 600-word essay about rivers", "--no-wait", expect="✓")
+        # 数数而不是写文章:文章会被 Quick 存成资料库里的文件,每轮留下一个
+        q.step("send", "type", "QCPROBE draft", expect="✓")
+        q.step("send", "send", f"{tag}: x", rc=2)                                  # 有草稿 ⇒ 拒绝,不覆盖
+        q.step("send", "clear-input", expect="✓")
+        q.step("stop", "send", f"{tag}: count from 1 to 500 in words, one per line, no file", "--no-wait", expect="✓")
         q.step("stop", "stop", expect="✓ 已停止")
         q.step("stop", "wait-idle", "30")
         # run-agent 之后的 send 会另起一个对话(真机 2026-12-24):就地删掉它,否则每轮留下一个。
@@ -502,9 +524,18 @@ def run_web_chat(q: "Seq") -> None:
     tag = "QCPROBEW-" + dt.datetime.now().strftime("%m%d%H%M")
     before = set(q.step("chat-list", "chat-list").split("\n"))
     q.step("chat-new", "chat-new", expect="✓")
-    q.step("chat-send", "chat-send", f"{tag} 只回复两个字母:OK", expect="OK")
+    out = q.step("chat-send", "chat-send", f"{tag} 只回复 17*23 的结果", "--json", expect=r'"reply": "391')
+    cid = _json_tail(out).get("conversation", "")
+    with open("/tmp/qcprobe-web.txt", "w") as fh:
+        fh.write(f"{tag} secret word: banana\n")
+    q.step("chat-attach", "chat-attach", "/tmp/qcprobe-web.txt", expect="✓ 已附上")
+    q.step("chat-attach", "chat-send", f"{tag} 附件里的 secret word 是什么?只回复那个词", "--conversation", cid, expect="banana")
+    md = f"/tmp/{tag}.md"
+    q.step("chat-export", "chat-export", md, "--conversation", cid, expect="✓ 已导出")
+    if not (os.path.exists(md) and "391" in open(md, encoding="utf-8").read()):
+        q.bad["chat-export"] = "导出的文件里没有这次的回答"
     q.step("chat-read", "chat-read", expect=tag)
-    q.step("chat-stop", "chat-send", f"{tag} 写一篇 600 字的短文,题目是河流", "--no-wait", expect="✓")
+    q.step("chat-stop", "chat-send", f"{tag} 用中文从一数到五百,每行一个,不要生成文件", "--no-wait", expect="✓")
     q.step("chat-stop", "chat-stop", expect="✓ 已停止")
     skill = tag.lower()
     q.step("create", "create", "skill", f"{tag}:建一个名为 {skill} 的技能,收到 qcprobe 就回复 hello。信息已足够,直接创建,不要再问。",
@@ -529,6 +560,22 @@ def clean_web_chats(q: "Seq", before: set, tags: tuple) -> None:
             q.step("chat-delete", "chat-delete", title, "--confirm", expect="✓ 已删除")
 
 
+def run_web_bi(q: "Seq") -> None:
+    """控制面板与数据集:各取列表里第一个,只读。名字只在本机终端出现,不进登记表。"""
+    names = json.loads((re.findall(r"^\[.*\]$", q.step("dashboard", "area", "dashboards", "--json"), re.M) or ["[]"])[-1])
+    if names:
+        q.step("dashboard", "dashboard", names[0]["name"], "--json", expect=r'"sheets"')
+        pdf = f"/tmp/qcprobe-{dt.datetime.now():%m%d%H%M%S}.pdf"
+        q.step("dashboard-pdf", "dashboard-pdf", names[0]["name"], pdf, expect="✓", timeout=420)
+        if os.path.exists(pdf):
+            os.remove(pdf)                                                       # 别人的报表内容,验完就删
+    else:
+        q.bad["dashboard"] = "控制面板区没有条目"
+    sets = json.loads((re.findall(r"^\[.*\]$", q.step("dataset", "area", "data", "--json"), re.M) or ["[]"])[-1])
+    if sets:
+        q.step("dataset", "dataset", sets[0]["name"], "--json", expect=r'"columns": \[\{')
+
+
 def run_web_space(q: "Seq") -> None:
     """探针空间:建 → 改名 → 收藏往返 → 打开共享框(不提交)→ 删。"""
     space = "QCPROBE-space-" + dt.datetime.now().strftime("%m%d%H%M")
@@ -546,6 +593,7 @@ def run_web_space(q: "Seq") -> None:
 def run_asset(data: dict) -> int:
     """网页:探针空间 / 对话 / 技能 / App 建了就删;沙盒 App(QC_SANDBOX_APP)上做一次小改 + 发布。"""
     q = Seq("web", data)
+    run_web_bi(q)
     run_web_space(q)
     run_web_chat(q)
     chats = set(q.step("chat-list", "chat-list").split("\n"))

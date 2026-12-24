@@ -4,8 +4,8 @@
 
 | 通道 | 命令 | pass | moved(新版无入口,退 4) | fail | 未验 |
 |---|---|---|---|---|---|
-| desktop | 77 | 66 | 6 | 0 | 5 |
-| web | 50 | 48 | 1 | 0 | 1 |
+| desktop | 84 | 75 | 5 | 0 | 4 |
+| web | 55 | 53 | 1 | 0 | 1 |
 
 档位:`read` 只读,自动探针随时可跑;`moved` 新版已无入口,自动探针验证它退 4;`roundtrip` 会改设置,探针改完回读再复原(run --tier roundtrip);`chat` 在一个探针对话里跑,最后删掉该对话;`asset` 在沙盒资产上跑(探针空间 / 沙盒 App),跑完复原或删除;`manual` 不可自动:要人工(系统选择器、选人)或会改真实数据,只能人工记账
 
@@ -17,6 +17,7 @@
 | `add-folder-dialog` | manual | — | — | — | — | 弹出 macOS 系统文件夹选择器,要人工选 |
 | `add-space` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `agents` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `approvals` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `area` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `area-do` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `area-menu` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
@@ -29,11 +30,14 @@
 | `clear-input` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `click` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `click-role` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `compact` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `connect` | manual | pass | 2026-12-24 | 1.2.5120 | manual | 真机授权 2 个连接器,各约 23s,待登录数 8→7 |
 | `connect-all` | manual | — | — | — | — | 会给所有未登录的连接器做真实授权;不加 --yes 只列清单 |
 | `connectors` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `context-graph` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `context-memory` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `context-usage` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `create-space` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `delete-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `ensure` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `eval` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
@@ -57,11 +61,12 @@
 | `new-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `open-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `read` | read | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
+| `recap` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `refresh-connections` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `refresh-graph` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `regenerate` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `remove-folder` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
-| `rename` | manual | — | — | — | — | 桌面端的空间列表不含自己新建的空间,没有可随建随删的可重命名条目;同一实现由网页版的探针空间自动验 |
+| `rename` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `rename-chat` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `routines` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `run-agent` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
@@ -69,7 +74,7 @@
 | `screenshot` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `search-chats` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `send` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
-| `session-tabs` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
+| `session-tabs` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `set-browser` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `set-effort` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `set-feed-interval` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
@@ -81,6 +86,8 @@
 | `setting` | roundtrip | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
 | `settings` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `settings-show` | read | pass | 2026-12-24 | 1.2.5120 | auto:roundtrip |  |
+| `slash` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
+| `sources` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `status` | read | pass | 2026-12-24 | 1.2.5120 | auto:read |  |
 | `stop` | chat | pass | 2026-12-24 | 1.2.5120 | auto:chat |  |
 | `task-list` | moved | moved | 2026-12-24 | 1.2.5120 | auto:moved |  |
@@ -102,7 +109,9 @@
 | `area-menu` | read | pass | 2026-12-24 | web | auto:read |  |
 | `area-toggle` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `buttons` | read | pass | 2026-12-24 | web | auto:read |  |
+| `chat-attach` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `chat-delete` | asset | pass | 2026-12-24 | web | auto:asset |  |
+| `chat-export` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `chat-list` | read | pass | 2026-12-24 | web | auto:asset |  |
 | `chat-new` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `chat-open` | asset | pass | 2026-12-24 | web | auto:asset |  |
@@ -114,6 +123,9 @@
 | `create` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `create-app` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `create-space` | asset | pass | 2026-12-24 | web | auto:asset |  |
+| `dashboard` | asset | pass | 2026-12-24 | web | auto:asset |  |
+| `dashboard-pdf` | asset | pass | 2026-12-24 | web | auto:asset |  |
+| `dataset` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `delete-app` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `delete-space` | asset | pass | 2026-12-24 | web | auto:asset |  |
 | `dismiss-banner` | read | pass | 2026-12-24 | web | auto:read |  |

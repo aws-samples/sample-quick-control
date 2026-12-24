@@ -5,6 +5,41 @@
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-24
+
+**第三条通道(官方 API)、网页版也有界面清单、对话细节补齐,以及一层防互相踩的护栏。**
+
+### Added
+- **官方 API 通道** `scripts/quick_api.py`:`doctor` `list` `get` `versions` `pull` `diff` `push` `create` `publish`(发旧版本 = 回滚)`refresh` `snapshot` `delete`。不带 `--yes` 只演练;写前备份;远端在拉取后变过就拒绝。在测试账号上走通建 → 改 → 发布 → 回滚 → 删。没有 IAM 权限时退 6。
+- **网页版界面清单**:`ui_inventory.py scan web`,与桌面端合并成一份报告。
+- **控制面板与数据集(网页版,只读)**:`dashboard` 读报表文字、`dashboard-pdf` 存 PDF、`dataset` 列出列。
+- **桌面端对话细节**:`context-usage` `compact --yes` `recap` `sources` `session-tabs` `slash` `approvals`(只列不点);`msg-reply "<文本>"` 在线程里问并打印回答,`msg-edit "<文本>"` 改问重跑。
+- 桌面端 `create-space`(1.2.5120 的 Spaces 页有了 Create 按钮,不再必须走网页版);桌面端 `rename` 由人工档改为自动验。
+- 网页版 `chat-attach` `chat-export`;`--conversation <id>` 认准一个对话;区从 13 个增到 17 个(topics / stories / scenarios / automations)。
+- `--json`:`send` `ask` `read` `list-chats` `area` `dashboard` `dataset` 与网页聊天。
+- **共用护栏** `scripts/cli_guard.py`:每个端口同一时刻一条命令;失败自动存截图与控件清单;单条命令总时限 30 分钟(`QUICK_MAX_SECONDS`)。
+- `tests_browser/`:页面内 JS 在真 Chromium 里对固定页面验证(CI 作业 `pytest browser`)。
+
+### Fixed
+- 🔴 **线程面板里的消息被当成主对话的最后一条回复**:`ask` / `read` 可能返回别处的内容 ⇒ 读消息时排除线程面板。
+- 🔴 **没生成完也返回半截且退 0** ⇒ 只返回这一次的回复,没完成退 5。
+- 🔴 **输入框里用户没发的草稿会被清掉** ⇒ 拒绝并退 2。
+- `area data` / `area stories` 明明有内容却报「没有条目」:冷启动 20s 以上且没有加载提示 ⇒ 页面自己说空才快判,否则等满;出现「重试」先点一次,再失败退 5。
+- 桌面端 `export` 每次留下一个系统存储框和临时文件 ⇒ 直接截内容,不触发下载。
+- 网页版多标签时,后续命令可能落到另一个对话 ⇒ `--conversation`。
+- `favorite` / `area-toggle` 点击已生效却报失败:服务端慢时 8s 还没翻过来 ⇒ 回读等到 25s,不补点(补点会翻回去)。
+- 🔴 `area-do … Delete` 偶发找不到确认按钮,超时后确认框留在界面上,之后每条命令都被挡住 ⇒ 读框与点按钮用同一套判据一步完成,点不下去就取消;遗留的确认框由下一条命令先按 Esc 取消。
+- 界面没按预期响应时只给一行说明,不再甩整屏堆栈(`QUICK_DEBUG=1` 看堆栈)。
+- `rename-chat` 偶发「没找到输入框」:只固定等 0.9s ⇒ 轮询到 6s。
+
+### Changed
+- 退出码统一:0 成 · 1 失败 · 2 参数错 / 拒绝 · 3 等人 · 4 新版无入口 · 5 稍后再试 · 6 API 不可用。
+- 变异 43 → 54 条。架构图重绘为三条通道。
+
+### 查过但不做
+- 从对话里直接下载生成的文件:Quick 自己的下载时好时坏,做成命令会给出假成功。
+- 把个人账号包装成模型网关:与按人计价的服务条款相悖。
+
 ## [3.1.0] - 2026-12-24
 
 **界面上的每个控件都有交代:有命令,或写明为什么不做;网页版能聊天、能一句话创建。**

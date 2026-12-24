@@ -83,15 +83,50 @@ def chat_do(pg, title: str, item: str, yes: bool) -> None:
     print(f"✓ 『{title}』→ {item}")
 
 
+def create_space(pg, name: str, desc: str = "") -> None:
+    """Spaces 页的 Create → 对话框填名字 → 等跳进新空间的页面(地址变成 /spaces/<id>)。"""
+    q._goto_area(pg, "spaces")
+    btn = pg.locator("main").get_by_role("button", name="Create", exact=True)
+    try:
+        btn.first.wait_for(state="attached", timeout=15000)
+    except Exception as e:
+        raise ae.AreaError("Spaces 页没有 Create 按钮", q.EXIT_MOVED) from e
+    ae._dom_click(btn)
+    box = pg.get_by_placeholder("Name your space")
+    try:
+        box.wait_for(state="visible", timeout=6000)
+    except Exception as e:
+        raise ae.AreaError("点了 Create,没弹出命名框,没有建") from e
+    box.fill(name)
+    if desc:
+        pg.get_by_placeholder("What's this space for?").fill(desc)
+    start = pg.evaluate("() => location.href")
+    if not pg.evaluate(ae.JS_CONFIRM, ["Create space", "Create"]):
+        pg.keyboard.press("Escape")
+        raise ae.AreaError("命名框里的 Create 点不下去,已取消")
+    for _ in range(30):
+        pg.wait_for_timeout(700)
+        here = pg.evaluate("() => location.href")
+        if here != start and name in pg.evaluate("() => document.body.innerText"):
+            print(f"✓ 已建空间『{name}』→ {here}")
+            return
+    raise ae.AreaError("点了 Create,没有等到新空间的页面;先用 area spaces --search 看有没有建成,别直接重来")
+
+
 def rename_chat(pg, title: str, new: str) -> None:
     items = _chat_menu(pg, title)
     if "Rename" not in items:
         raise ae.AreaError(f"菜单里没有 Rename:{' | '.join(items)}")
     ae._dom_click(pg.locator("[role^=menuitem]:visible").nth(items.index("Rename")))
-    pg.wait_for_timeout(900)
-    dlg = pg.locator("[role=dialog]:visible input:visible")
-    box = dlg.first if dlg.count() else pg.locator("nav input:focus").first
-    if not box.count() or box.input_value() != title:
+    box = None
+    for _ in range(20):   # 固定等 0.9s 时框还没出来(真机 2026-12-24)⇒ 轮询到 6s
+        pg.wait_for_timeout(300)
+        dlg = pg.locator("[role=dialog]:visible input:visible")
+        cand = dlg.first if dlg.count() else pg.locator("nav input:focus").first
+        if cand.count() and cand.input_value() == title:
+            box = cand
+            break
+    if box is None:
         pg.keyboard.press("Escape")
         raise ae.AreaError("没找到装着旧标题的输入框,没有改")
     box.fill(new)
@@ -282,7 +317,7 @@ def setting(pg, pos: list[str], yes: bool) -> None:
 def dispatch(c: str, a: list[str]) -> None:
     pos = [x for x in a if x != "--yes"]
     yes = "--yes" in a
-    need = {"incognito": 1, "chat-do": 2, "rename-chat": 2, "feed-reply": 2}.get(c, 0)
+    need = {"incognito": 1, "chat-do": 2, "rename-chat": 2, "feed-reply": 2, "create-space": 1}.get(c, 0)
     try:
         if len(pos) < need:
             raise ae.AreaError(f"{c} 要 {need} 个参数,收到 {len(pos)} 个", 2)
@@ -297,6 +332,8 @@ def dispatch(c: str, a: list[str]) -> None:
                 incognito(pg, pos[0])
             elif c == "chat-do":
                 chat_do(pg, pos[0], pos[1], yes)
+            elif c == "create-space":
+                create_space(pg, pos[0], pos[1] if len(pos) > 1 else "")
             elif c == "rename-chat":
                 rename_chat(pg, pos[0], pos[1])
             elif c == "todos":

@@ -8,7 +8,7 @@
 唯一的界面动作是 composer() 解除遮挡(关升级公告 / 点「编辑」进编辑模式)—— 只切界面,不改 App 内容。
 
 用法:
-  uv run --with playwright python pipeline_doctor.py                     # 通道 + 登录 + 13 区路由
+  uv run --with playwright python pipeline_doctor.py                     # 通道 + 登录 + 逐区路由
   uv run --with playwright python pipeline_doctor.py --app <app_id>      # 再加:已发布页结构 + 编辑器原语
   uv run --with playwright python pipeline_doctor.py --app <id> --no-areas --json /tmp/x.json
 

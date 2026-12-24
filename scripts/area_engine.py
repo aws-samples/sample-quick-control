@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 import time
@@ -20,9 +21,9 @@ ZH_EN = {"打开": "open", "查看": "view", "查看研究": "view", "聊天": "
          "从收藏夹中移除": "remove from favorites", "从收藏夹移除": "remove from favorites", "删除": "delete", "删除空间": "delete",
          "delete space": "delete", "共享": "share", "共享空间": "share", "share space": "share", "发布": "publish", "复制": "duplicate",
          "重命名": "rename", "重命名空间": "rename", "rename space": "rename", "卸载": "uninstall", "管理例程": "manage routines",
-         "归档": "archive", "运行": "run", "丢弃草稿": "discard draft", "添加到文件夹": "add to folder"}
+         "归档": "archive", "在聊天中打开": "open in chat", "查看最近的快照": "view recent snapshots", "添加到空间": "add to space", "运行": "run", "丢弃草稿": "discard draft", "添加到文件夹": "add to folder"}
 # 不改数据、或只影响自己视图的菜单项。不在表里 = 要 --yes
-SAFE_ITEMS = frozenset(("open", "view", "chat", "copy link", "copy name", "try it", "open in new window", "open in web",
+SAFE_ITEMS = frozenset(("open", "view", "chat", "copy link", "copy name", "try it", "open in new window", "open in web", "open in chat", "view recent snapshots",
                         "download", "export", "edit", "pin conversation", "unpin conversation", "mark as unread",
                         "mark as read", "add to favorites", "remove from favorites"))
 
@@ -71,7 +72,7 @@ def pick_item(items: list[str], want: str) -> str | None:
 JS_ROWS = r"""() => {
   document.querySelectorAll('[data-qc-row]').forEach(e => e.removeAttribute('data-qc-row'));
   document.querySelectorAll('[data-qc-menu]').forEach(e => e.removeAttribute('data-qc-menu'));
-  const SEL = 'tbody tr,[role=row],[data-slot=card],[data-qw-card],[data-feed-item-key]';
+  const SEL = 'tbody tr,[role=row],[data-slot=card],[data-qw-card],[data-feed-item-key],.bk-card';
   const vis = e => e.getBoundingClientRect().width > 0, out = [];
   const root = document.querySelector('main') || document.body;
   // 首个「像名字」的文字:跳过头像缩写、徽标、装饰和按钮上的字(但标题本身可以是按钮:App 卡片)
@@ -83,7 +84,7 @@ JS_ROWS = r"""() => {
     const bs = [...e.querySelectorAll('button,[role=button],[role=switch]')];
     const lab = b => (b.getAttribute('aria-label') || '').trim();
     const byId = b => { const i = b.getAttribute('aria-labelledby'); const t = i && document.getElementById(i.split(' ')[0]); return t ? (t.textContent || '').trim() : '' };
-    const sw = e.querySelector('[role=switch]'), menu = bs.filter(b => b.getAttribute('aria-haspopup') === 'menu' || /^(Actions for |More (actions|options)|更多(操作|选项)|切换.*菜单)| 的操作$/.test(lab(b))).pop();
+    const sw = e.querySelector('[role=switch]'), menu = bs.filter(b => b.getAttribute('aria-haspopup') === 'menu' || /context_menu/.test(b.getAttribute('data-automation-id')||'') || /^(Actions for |More (actions|options)|更多(操作|选项)|切换.*菜单)| 的操作$/.test(lab(b))).pop();
     if (menu) menu.setAttribute('data-qc-menu', '');
     if (e.querySelector('td[colspan]') && !menu) continue;   // 「No results found」占位行
     if (bs.some(b => /^(Dismiss|关闭)/.test(lab(b)))) continue;   // 公告卡片,不是条目
@@ -100,6 +101,11 @@ JS_MENU_ITEMS = """() => [...document.querySelectorAll('[role=menu] [role^=menui
 JS_DIALOG = """() => { const d=[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].filter(e=>e.getBoundingClientRect().width>0).pop();
   return d ? {text: d.innerText, buttons: [...d.querySelectorAll('button')].filter(b=>b.getBoundingClientRect().width>0)
     .map(b=>(b.innerText.trim()||b.getAttribute('aria-label')||'')).filter(Boolean)} : null }"""
+# 点确认与读确认框同一套判据,一步完成。按角色找按钮会在弹窗动画期间查不到,30s 超时后框还留着,后面的命令全被挡住(真机 2026-12-24)
+JS_CONFIRM = """([name, label]) => { const d=[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].filter(e=>e.getBoundingClientRect().width>0).pop();
+  if (!d || !d.innerText.includes(name)) return false;
+  const b=[...d.querySelectorAll('button')].filter(b=>b.getBoundingClientRect().width>0 && !b.disabled && (b.innerText.trim()||b.getAttribute('aria-label')||'')===label);
+  if (b.length !== 1) return false; b[0].click(); return true }"""
 CONFIRM_RE = re.compile(r"^(Delete.*|删除.*|永久删除|Archive|归档)$")
 SEARCH_RE = re.compile(r"search|搜索", re.I)
 
@@ -126,18 +132,48 @@ JS_LOADING = """() => [...(document.querySelector('main')||document.body)
   .some(e => e.getBoundingClientRect().width > 0 && !e.closest('nav,[data-qc-row] td,.chat-section-content'))"""
 
 
-def settled_rows(pg, timeout_s: float = 40) -> list[dict]:
+# 页面自己说「没有」的话。没有这种话、也没有加载指示 = 多半还没渲染,不能快判为空
+JS_SAYS_EMPTY = r"""() => /No results|No .{0,30}(found|yet)|Nothing |don.t have any|未找到|没有找到|暂无|尚无|还没有|无(个人|共享)文件夹|没有(任何|匹配|可)|创建您的第一个|在此处找到/i
+  .test((document.querySelector('main')||document.body).innerText)"""
+
+
+# 没有行、却有「重试」按钮 = 这一区加载失败,不是没有内容
+JS_FAILED = r"""() => { const b=[...(document.querySelector('main')||document.body).querySelectorAll('button')]
+  .find(e => e.getBoundingClientRect().width>0 && /^(重试|Retry|Try again)$/.test(e.innerText.trim())); return b ? (b.parentElement.innerText||'').slice(0,120) : null }"""
+
+
+JS_RETRY = r"""() => { const b=[...(document.querySelector('main')||document.body).querySelectorAll('button')]
+  .find(e => e.getBoundingClientRect().width>0 && /^(重试|Retry|Try again)$/.test(e.innerText.trim())); if (b) b.click(); return !!b }"""
+
+EMPTY_FAST_S = 7.0
+
+
+def empty_enough(seconds: float, says_empty: bool) -> bool:
+    """能不能下结论「没有条目」:页面明说了 ⇒ 约 7 秒;没明说 ⇒ 约 28 秒。
+    网页版的数据 / 故事区冷加载 20-22 秒,期间既没有行也没有加载指示(真机 2026-12-24:7 秒就判空,50 个数据集报成没有)。"""
+    return seconds >= (EMPTY_FAST_S if says_empty else 28)
+
+
+def settled_rows(pg, timeout_s: float = 60) -> list[dict]:
     """列表分批挂载:没有加载指示、名字都已出现、连续两次相同才算稳定。
     到时还在转圈 ⇒ 报错,不返回空表 —— 「没加载出来」不能长得像「没有条目」(网页版数据区冷加载要 10 秒以上)。"""
-    prev, empty, t0 = None, 0, time.time()
+    retried = False
+    prev, empty_at, t0 = None, None, time.time()     # empty_at = 从什么时候起一直是空的
     while time.time() - t0 < timeout_s:
         busy = pg.evaluate(JS_LOADING)
         now = rows(pg)
         names = [r["name"] for r in now]
         if names and all(names) and names == prev:
             return now
-        empty = empty + 1 if not names and not busy else 0
-        if empty >= 12:   # 约 7 秒:网页版仪表板在加载指示出现之前有几秒是空的
+        empty_at = (empty_at or time.time()) if not names and not busy else None
+        if empty_at and time.time() - empty_at >= EMPTY_FAST_S and empty_enough(time.time() - empty_at, pg.evaluate(JS_SAYS_EMPTY)):
+            why = pg.evaluate(JS_FAILED)
+            if why is not None and not retried and pg.evaluate(JS_RETRY):   # 读列表是只读动作,替用户点一次「重试」;再失败才报
+                retried, empty_at, prev, t0 = True, None, None, time.time()
+                pg.wait_for_timeout(1500)
+                continue
+            if why is not None:
+                raise AreaError("这一区加载失败(界面给了「重试」):" + " ".join(why.split()), 5)
             return []
         prev = names
         pg.wait_for_timeout(600)
@@ -172,7 +208,11 @@ def locate(pg, name: str) -> int:
     i, why = pick_row(rs, name)
     if i is None and "同名" not in why and _search_box(pg) is not None:
         search(pg, name)
-        i, why = pick_row(settled_rows(pg), name)
+        for _ in range(8):   # 数据区的搜索结果晚到好几秒,头几眼看到的还是搜索前那一页(真机 2026-12-24)
+            i, why = pick_row(settled_rows(pg), name)
+            if i is not None or "同名" in why:
+                break
+            pg.wait_for_timeout(1200)
     if i is None:
         raise AreaError(why, 2)
     return i
@@ -217,10 +257,14 @@ def open_row_menu(pg, i: int) -> list[str]:
             pg.wait_for_timeout(500)
             continue
         prev, same, empty = [], 0, 0
+        t0 = time.time()
         while same < 3 and empty < 5:   # 菜单先出通用项,权限查到后再补「编辑 / 删除」等:连续 3 次不变才算齐
             pg.wait_for_timeout(300)
             items = [x for x in pg.evaluate(JS_MENU_ITEMS) if x]
-            same = same + 1 if items and items == prev else 0
+            loading = any(re.match(r"正在加载|Loading", x) for x in items)   # 数据区的菜单先显示「正在加载...」
+            if loading and time.time() - t0 > 15:
+                raise AreaError("菜单 15 秒内没有加载完", 5)
+            same = same + 1 if items and items == prev and not loading else 0
             empty = empty + 1 if not items else 0
             prev = items
         if prev:
@@ -277,13 +321,16 @@ def _flag(r: dict) -> str:
     return "".join((("[开] " if r["sw"] else "[关] ") if r["sw"] is not None else "", "★ " if r["fav"] else ""))
 
 
-def cmd_list(pg, q=None, sort=None) -> None:
+def cmd_list(pg, q=None, sort=None, as_json: bool = False) -> None:
     old = _sort(pg, sort) if sort else None
     try:
         if q:
             search(pg, q)
         rs = settled_rows(pg)
-        print("\n".join(_flag(r) + r["name"] for r in rs) if rs else "(没有条目)")
+        if as_json:
+            print(json.dumps([{"name": r["name"], "on": r["sw"], "favorite": r["fav"], "menu": r["hasMenu"]} for r in rs], ensure_ascii=False))
+        else:
+            print("\n".join(_flag(r) + r["name"] for r in rs) if rs else "(没有条目)")
     finally:
         if q:
             search(pg, "")
@@ -312,8 +359,13 @@ def cmd_do(pg, name: str, item: str, yes: bool) -> None:
         if len(ok) != 1:
             pg.keyboard.press("Escape")
             raise AreaError(f"确认框里能当确认的按钮有 {len(ok)} 个(应为 1),没有删")
-        box = pg.locator("[role=dialog]:visible,[role=alertdialog]:visible").last
-        _dom_click(box.get_by_role("button", name=ok[0], exact=True))
+        for _ in range(10):
+            if pg.evaluate(JS_CONFIRM, [name, ok[0]]):
+                break
+            pg.wait_for_timeout(300)
+        else:
+            pg.keyboard.press("Escape")
+            raise AreaError(f"确认框里的『{ok[0]}』点不下去,已取消,没有删")
         for _ in range(12):
             pg.wait_for_timeout(1000)
             if name not in [r["name"] for r in rows(pg)]:
@@ -336,7 +388,7 @@ def _set_state(pg, name: str, key: str, want: bool, sel: str, what: str) -> None
         print(f"✓ 『{name}』{what}已是{word}")
         return
     _dom_click(_row(pg, i).locator(sel))
-    for _ in range(12):
+    for _ in range(36):   # 服务端慢时 8s 还没翻过来,但点击其实已生效(真机 2026-12-24)⇒ 等到 25s,不补点(补点会翻回去)
         pg.wait_for_timeout(700)
         k, _why = pick_row(rows(pg), name)
         if k is not None and rows(pg)[k][key] == want:
@@ -411,7 +463,7 @@ def dispatch(pg, c: str, a: list[str]) -> None:
         return a[a.index(flag) + 1] if flag in a and a.index(flag) + 1 < len(a) else None
     pos = [x for x in a if x != "--yes"]
     if c == "area":
-        cmd_list(pg, val("--search"), val("--sort"))
+        cmd_list(pg, val("--search"), val("--sort"), "--json" in a)
         return
     need = {"area-menu": 1, "area-do": 2, "area-toggle": 2, "favorite": 2, "rename": 2}[c]
     if len(pos) != need:

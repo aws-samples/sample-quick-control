@@ -4,16 +4,16 @@
 
 # 🎛️ sample-quick-control
 
-**程序化控制 macOS 上的 Amazon Quick —— 桌面端 + 网页版，统一 CDP 驱动**
+**程序化控制 macOS 上的 Amazon Quick —— 桌面端 + 网页版 + 官方 API**
 
 [![CI](https://github.com/aws-samples/sample-quick-control/actions/workflows/ci.yml/badge.svg)](https://github.com/aws-samples/sample-quick-control/actions/workflows/ci.yml)
 [![License: MIT-0](https://img.shields.io/badge/License-MIT--0-yellow.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-257%20(248%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-43%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.1.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-313%20(304%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-54%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.2.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
@@ -34,19 +34,20 @@
 
 ---
 
-## 🏗️ Architecture 架构：双目标 · 单协议（CDP）
+## 🏗️ Architecture 架构：三条通道
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture.dark.svg">
-  <img src="./docs/architecture.svg" alt="架构图">
+  <img src="./docs/architecture.svg" alt="架构图：quick_ctl 经 CDP 控桌面端，chrome_as 经 CDP 控网页版，quick_api 经 aws CLI 调官方 API">
 </picture>
 
-编排方（Claude Code、你自己的 Python 脚本、CI 任务）遥控两个**目标进程**，协议统一为 Chrome DevTools Protocol，差异只在进程与端口：
+编排方（Claude Code、你自己的 Python 脚本、CI 任务）有三条通道：界面操作走 Chrome DevTools Protocol（桌面端、网页版各一个端口），改仪表板 / 数据集走 QuickSight 官方 API：
 
 | 目标 | 进程 | 机制 | 脚本 |
 |---|---|---|---|
 | 🟢 **桌面端** | Amazon Quick Desktop（Electron） | CDP，调试端口 `:9333` | `quick_ctl.py` |
 | 🟢 **网页版** | Google Chrome → Amazon Quick 网页版 | CDP，独立持久 profile `~/.chrome-cdp-profile`，调试端口 `:9445` | `chrome_as.py` + `web_ensure.py` |
+| 🟢 **官方 API** | 本机 `aws` CLI | 用你自己的 AWS profile；要有 Quick 订阅和 IAM 权限，先跑 `quick_api.py doctor` | `quick_api.py` |
 
 **端口分工**（别连错）：
 
@@ -69,17 +70,20 @@
 
 ## ✨ 能干什么
 
-- ✅ **命令覆盖度:桌面端 72/77 · 网页 49/50** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
-- 🖥️ **桌面端 77 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
+- ✅ **命令覆盖度:桌面端 80/84 · 网页 54/55** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
+- 🖥️ **桌面端 84 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
 - 🧭 **任意区通用命令**：`area` / `area-menu` / `area-do` / `area-toggle` / `favorite` / `rename`，桌面 12 个区与网页版共用一份实现；只认完整名字，会改动或对外的菜单项（含 Quick 以后新增的）都要 `--yes`
 - 💬 **网页版也能聊天和创建**：`chat-send` 发消息等回复；`create agent|skill|flow|routine|analysis|research "<一句话>"` 直接建
-- 🗺️ **界面功能清单**：桌面端每个按钮、开关、菜单项都登记为「有命令」或「不做 + 原因」，Quick 以后多出来的会被点名 → [docs/ui-inventory.md](docs/ui-inventory.md)
+- 🧵 **对话细节**：线程追问、改问重跑、上下文用量与压缩、回顾、来源、斜杠命令、待批准清单（只列不点）；`ask` / `read` 加 `--json` 给程序用
+- 📊 **控制面板与数据集**：网页版读报表文字、存 PDF、列数据集的列；`quick_api.py` 把仪表板定义拉成 JSON，看差异、推回去、按版本回滚（要自己的 AWS 账号）
+- 🔒 **不会互相踩**：每个端口同一时刻只跑一条命令；失败自动留截图和控件清单；单条命令有总时限
+- 🗺️ **界面功能清单**：桌面端与网页版每个按钮、开关、菜单项都登记为「有命令」或「不做 + 原因」，Quick 以后多出来的会被点名 → [docs/ui-inventory.md](docs/ui-inventory.md)
 - 🔑 **连接器一条命令登录**：`connect "<名称>"` 把授权页开到你已登录的 Chrome，等到 Quick 显示已连接；真机两个连接器各约 23s
 - 🗣️ **自然语言触发**：Research 深度研究、一句话生成 App、Flows 定时任务、Chat agents
-- 🌐 **网页版 13 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses… 导航、搜索、筛选、排序、分页、创建、删除
+- 🌐 **网页版 17 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses / Topics / Stories / Scenarios… 导航、搜索、筛选、排序、分页、创建、删除
 - 🧱 **内容流水线**：HTML 门户 → Space → App，新版界面下真机全流程打通（建 App 49s · 追加 30–45s/板块 · Quick 用选择题反问时 20s 内识别并停下等人）
-- 🩺 **只读体检**：`make doctor APP=<app_id>` 单会话查 CDP / 登录 / 13 区路由 / 已发布页 / 编辑器 —— Quick 改版后先跑它
-- 📟 **可被上层脚本调用**：每个脚本都是自包含 CLI；退出码即接口（0 成功 · 1 失败 · 2 参数错 · 3 Quick 反问 · 4 入口已改版）
+- 🩺 **只读体检**：`make doctor APP=<app_id>` 单会话查 CDP / 登录 / 逐区路由 / 已发布页 / 编辑器 —— Quick 改版后先跑它
+- 📟 **可被上层脚本调用**：每个脚本都是自包含 CLI；退出码即接口（0 成功 · 1 失败 · 2 参数错 · 3 等人处理 · 4 新版无入口 · 5 没生成完，稍后再试 · 6 API 不可用）
 
 ---
 
@@ -235,11 +239,13 @@ ls -la ~/.claude/skills/amazon-quick-control
 | 脚本 | 作用 |
 |---|---|
 | `quick_ctl.py` | 桌面端 CDP 控制，**77 个命令**，端口 `:9333`。`settings-show` / `feed-sources` 只读；`set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` 已是目标值不点，否则改完回读。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
-| `chrome_as.py` | 网页版 CDP 控制，**50 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
+| `chrome_as.py` | 网页版 CDP 控制，**55 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
 | `web_urls.py` | 网页版 URL 约定的**唯一来源**（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`） |
 | `web_ensure.py` | 网页通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
 | `pipeline_doctor.py` | 网页通道 + 内容流水线只读体检；单会话，JSON + 退出码 |
-| `area_engine.py` / `quick_more.py` / `web_chat.py` | 任意区通用引擎（两通道共用）/ 桌面零散动作（设置、待办、只填不发的回信草稿）/ 网页聊天与一句话创建 |
+| `area_engine.py` / `chat_dom.py` / `cli_guard.py` | 两条界面通道共用：任意区引擎 / 读对话与导出 / 端口锁、时限、失败留现场 |
+| `quick_more.py` / `quick_chat.py` / `web_chat.py` / `web_bi.py` | 桌面零散动作（设置、待办、建空间、只填不发的回信草稿）/ 对话细节 / 网页聊天与一句话创建 / 控制面板与数据集（只读） |
+| `quick_api.py` | 官方 API：拉取、差异、推送、发布与回滚、刷新、快照、删除；不带 `--yes` 只演练，写前备份，别人在你拉取后改过就拒绝 |
 | `../tools/ui_inventory.py` | 界面功能清单：`scan` 真机扫控件并点名没登记的；`--check` 不碰真机 |
 | `auth_browser.py` | 把 `https` 授权链接开到指定的 Chrome 配置（`show` / `open`）；`connect` 用它 |
 | `app_editor.py` | **共享原语库** —— 所有判据的唯一实现：版本号、会话面板展开、选择题反问检测、编辑会话标签认领、`elementFromPoint` 可点判据、确认按钮精确匹配、读已发布页 |
@@ -256,20 +262,23 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 ```bash
 make check                 # lint + 无真机测试 + README 数字核对（推前必跑）
+make browser               # 页面里的 JS：真 Chromium 对固定 HTML
 make mutate                # 变异验证：每条登记的变异都必须让对应测试变红
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **257 项**（248 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
+四层，共 **313 项**（304 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
-- **单元**（`test_unit.py`、`test_web_ensure.py`）：13 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
+- **单元**（`test_unit.py`、`test_web_ensure.py`）：17 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
 - **区域与清单**（`test_areas.py`）：会改动的菜单项要 `--yes`、行整名匹配、「还在加载」报错而不是当空表、清单不留条目名
+- **共用层与官方 API**（`test_core.py`、`test_quick_api.py`）：端口锁、时限、只认这一次的回复、加载失败不当空表、API 写操作默认演练与冲突拒绝
+- **页面 JS**（`tests_browser/`，`make browser` 单独跑，不计入上面的项数）：读消息、排除线程面板、导出不触发下载
 - **登录与接入**（`test_connect.py`）：Chrome 配置不静默切换、只收 `https`、连接器与对话整名匹配、接入不改深浅色
 - **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
 - **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
-- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、50 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
+- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、55 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-**变异测试**：`tests/mutations.ini` 43 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+**变异测试**：`tests/mutations.ini` 54 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
 
 > 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
@@ -279,7 +288,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **248 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 无真机层 | `-m "not realmachine"` | **304 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
 | 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 

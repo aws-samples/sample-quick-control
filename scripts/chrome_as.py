@@ -21,7 +21,7 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   screenshot [路径]           截图(v2.0 新增,CDP 带来的能力)
 
 ━━━ 读命令层(零副作用) ━━━
-  goto <区>                   导航到 13 区之一(chrome_as.AREAS)(支持中文别名)
+  goto <区>                   导航到左栏任一区(chrome_as.AREAS)(支持中文别名)
   wait-text <文字> [超时]     轮询等文字出现
   dump [urlsub] [selector]    读主内容区文本
   list [urlsub]               粗读当前区列表
@@ -47,7 +47,15 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   chat-new / chat-read / chat-stop             新对话 / 读当前对话 / 停止生成
   chat-list / chat-open "<完整标题>" / chat-delete "<完整标题>" --confirm
   chat-send "<文本>" [--no-wait]               在当前网页对话里发送,等回复并打印
+  chat-attach <文件>                           给下一条消息带上本地文件
+  chat-export [路径] [--with-tools]            把当前对话写成 Markdown 文件
+  (上面几条都可加 --conversation <id>:认准这一个对话,开着多个标签时不会发错地方)
   create <agent|skill|flow|routine|analysis|research> "<描述>"   用一句话创建(反问时用 chat-send 接着答)
+
+━━━ 控制面板与数据集(只读;web_bi.py) ━━━
+  dashboard "<完整名字>" [--sheet "<工作表>"] [--json]          有哪些工作表、上面写了什么
+  dashboard-pdf "<完整名字>" [路径] [--sheet "<工作表>"]        存成 PDF
+  dataset "<完整名字>" [--json]                               有哪些列、什么类型
 
 ━━━ 写命令层 ━━━
   create-space <名>                建空间
@@ -59,6 +67,9 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   publish-app --app <id>           发布 App 到库
   share-app <alias> --app <id>     共享 App(候选选中需人工)
   ⚠️ App 写命令一律 --app:多个 App 标签共存时按 id 精确定位,不再作用于「第一个标签」
+
+--json:chat-send / chat-read / chat-list / area 可加
+退出码:0 成 · 1 失败 · 2 参数不对或拒绝执行 · 3 等人处理 · 5 稍后再试(没生成完 / 另一条命令正占着网页)
 
 环境变量: QUICK_WEB_CDP_PORT（默认 9445）
 """
@@ -101,12 +112,17 @@ AREA_ALIAS = {
     "routines": "routines", "例程": "routines",
     "skills": "customize?tab=skills", "技能": "customize?tab=skills",
     "plugins": "customize?tab=plugins", "插件": "customize?tab=plugins",
-    "knowledge": "customize?tab=knowledge",
+    "knowledge": "customize?tab=knowledge", "brand": "customize?tab=brand-kits", "品牌资产": "customize?tab=brand-kits",
+    "connections": "customize?tab=connections", "连接器": "customize?tab=connections",
+    # 左栏「更多」里的区(真机 2026-12-24 逐个点出来的)
+    "topics": "topics", "主题": "topics", "stories": "stories", "故事": "stories", "scenarios": "scenarios", "场景": "scenarios",
+    "automations": "automations", "自动化": "automations", "datasources": "data?tab=datasource", "数据源": "data?tab=datasource",
 }
 
 # 左栏全部区的规范名(唯一来源:pipeline_doctor 逐区体检、测试覆盖都从这里取)
 AREAS = ("feed", "mystuff", "spaces", "research", "agents", "apps", "flows",
-         "analyses", "dashboards", "data", "personal", "shared", "routines")
+         "analyses", "dashboards", "data", "personal", "shared", "routines",
+         "topics", "stories", "scenarios", "automations")
 
 # 各区文字/aria 不统一,故一个模式对多个候选。均为 v1.x 真机验证过的文案。
 _VIEW_MAP = {
@@ -1111,11 +1127,22 @@ def main() -> None:
         shell_cmd(c)
     elif c in ("area", "area-menu", "area-do", "area-toggle", "favorite", "rename"):
         area_cmd(c, a)
-    elif c in ("chat-new", "chat-send", "chat-read", "chat-stop", "chat-list", "chat-open", "chat-delete", "create"):
+    elif c in ("chat-new", "chat-send", "chat-attach", "chat-export", "chat-read", "chat-stop", "chat-list", "chat-open", "chat-delete", "create"):
         import web_chat
         pw, b, pg = _page("quicksight")
         try:
             web_chat.dispatch(pg, c, a)
+        finally:
+            _close(pw, b)
+    elif c in ("dashboard", "dashboard-pdf", "dataset"):
+        import area_engine as ae
+        import web_bi
+        pw, b, pg = _page("quicksight")
+        try:
+            web_bi.dispatch(pg, c, a)
+        except ae.AreaError as e:
+            print(f"✗ {e}", file=sys.stderr)
+            sys.exit(e.code)
         finally:
             _close(pw, b)
     elif c == "create-space":
@@ -1146,4 +1173,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import cli_guard
+    cli_guard.run(main, int(CDP.rsplit(":", 1)[1]), lambda p: "quicksight" in (p.url or ""))

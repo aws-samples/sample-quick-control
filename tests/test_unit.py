@@ -39,7 +39,7 @@ def test_area_alias_chinese():
 def test_area_alias_covers_all_areas():
     # 每个规范区名都能解析,且两两落到不同页面(重名 = 两个区其实打开同一页)
     slugs = [chrome_as.AREA_ALIAS[k] for k in chrome_as.AREAS]
-    assert len(set(slugs)) == len(chrome_as.AREAS) == 13
+    assert len(set(slugs)) == len(chrome_as.AREAS) == 17
     assert chrome_as.AREA_ALIAS["信息流"] == "feed"
     assert chrome_as.AREA_ALIAS["例程"] == "routines"
 

@@ -2,9 +2,9 @@
  "kind": "architecture",
  "direction": "LR",
  "theme": "aws",
- "title": "sample-quick-control · 双目标 · 单协议",
- "subtitle": "调用方 → 脚本层 → 本机两个 CDP 目标 → Amazon Quick；所有连接只走 127.0.0.1",
- "footer": "判据唯一实现在 app_editor.py：版本号只认单个按钮 · 确认按钮精确匹配 · 反问即停 · 账户名来自 QUICK_WEB_ACCOUNT",
+ "title": "sample-quick-control · 三条通道",
+ "subtitle": "界面走 CDP（只连 127.0.0.1），改仪表板 / 数据集走官方 API；凡界面能点的由前两条做，凡能用 JSON 改的由第三条做",
+ "footer": "每个端口同一时刻只跑一条命令 · 生成没完退 5，不把半截回答当答案 · 出错自动存现场",
  "groups": [
   {
    "id": "caller",
@@ -31,40 +31,16 @@
   {
    "id": "cc",
    "label": "Claude Code",
-   "sub": "可直接调任一脚本",
+   "sub": "或你自己的脚本",
    "icon": "glyph:agent",
    "group": "caller",
    "layer": 0
   },
   {
-   "id": "repo",
-   "label": "内容仓",
-   "sub": "本地 HTML 门户",
-   "icon": "glyph:doc",
-   "group": "caller",
-   "layer": 0
-  },
-  {
-   "id": "you",
-   "label": "你的脚本",
-   "sub": "subprocess · 退出码即接口",
+   "id": "api",
+   "label": "quick_api.py",
+   "sub": "仪表板 / 数据集的 JSON",
    "icon": "glyph:terminal",
-   "group": "caller",
-   "layer": 0
-  },
-  {
-   "id": "chas",
-   "label": "chrome_as.py",
-   "sub": "网页 13 区 · App 写命令 --app",
-   "icon": "glyph:browser",
-   "group": "skill",
-   "layer": 1
-  },
-  {
-   "id": "pipe",
-   "label": "内容流水线",
-   "sub": "app_fill · app_feed_* · doctor",
-   "icon": "glyph:batch",
    "group": "skill",
    "layer": 1
   },
@@ -77,29 +53,20 @@
    "layer": 1
   },
   {
-   "id": "lib",
-   "label": "app_editor.py",
-   "sub": "判据唯一实现",
-   "icon": "glyph:audit",
+   "id": "chas",
+   "label": "chrome_as.py",
+   "sub": "17 区 · 聊天 · 内容流水线",
+   "icon": "glyph:browser",
    "group": "skill",
-   "layer": 2,
-   "pulse": true
+   "layer": 1
   },
   {
-   "id": "chrome",
-   "label": "CDP Chrome",
-   "sub": ":9445 · 持久 profile",
-   "icon": "glyph:browser",
+   "id": "cli",
+   "label": "aws CLI",
+   "sub": "凭证由它管",
+   "icon": "glyph:key",
    "group": "local",
-   "layer": 3
-  },
-  {
-   "id": "day",
-   "label": "日常 Chrome",
-   "sub": "授权页 · 已登录",
-   "icon": "glyph:browser",
-   "group": "local",
-   "layer": 3
+   "layer": 2
   },
   {
    "id": "desk",
@@ -107,45 +74,58 @@
    "sub": "Electron · CDP :9333",
    "icon": "glyph:service",
    "group": "local",
+   "layer": 2
+  },
+  {
+   "id": "chrome",
+   "label": "CDP Chrome",
+   "sub": ":9445 · 持久 profile",
+   "icon": "glyph:browser",
+   "group": "local",
+   "layer": 2
+  },
+  {
+   "id": "qsapi",
+   "label": "QuickSight API",
+   "sub": "官方接口 · 版本与回滚",
+   "icon": "glyph:chart",
+   "group": "quick",
    "layer": 3
   },
   {
    "id": "web",
-   "label": "Quick 网页版",
-   "sub": "Spaces · Apps · 信息流 · 例程",
+   "label": "Quick 服务",
+   "sub": "聊天 · Spaces · Apps",
    "icon": "glyph:cdn",
    "group": "quick",
-   "layer": 4
-  },
-  {
-   "id": "sso",
-   "label": "登录",
-   "sub": "首次人工登录一次",
-   "icon": "glyph:user",
-   "group": "quick",
-   "layer": 4
+   "layer": 3
   }
  ],
  "edges": [
+  {
+   "from": "cc",
+   "to": "api",
+   "flow": "request"
+  },
+  {
+   "from": "cc",
+   "to": "qctl",
+   "flow": "request"
+  },
   {
    "from": "cc",
    "to": "chas",
    "flow": "request"
   },
   {
-   "from": "you",
-   "to": "qctl",
-   "flow": "request"
+   "from": "api",
+   "to": "cli",
+   "flow": "write"
   },
   {
-   "from": "repo",
-   "to": "pipe",
-   "flow": "request"
-  },
-  {
-   "from": "pipe",
-   "to": "lib",
-   "flow": "control"
+   "from": "cli",
+   "to": "qsapi",
+   "flow": "write"
   },
   {
    "from": "qctl",
@@ -160,26 +140,14 @@
    "label": "CDP"
   },
   {
-   "from": "lib",
-   "to": "chrome",
-   "flow": "write"
+   "from": "desk",
+   "to": "web",
+   "flow": "request"
   },
   {
    "from": "chrome",
    "to": "web",
    "flow": "request"
-  },
-  {
-   "from": "web",
-   "to": "sso",
-   "flow": "aux",
-   "static": true
-  },
-  {
-   "from": "qctl",
-   "to": "day",
-   "flow": "aux",
-   "label": "授权页"
   }
  ]
 }

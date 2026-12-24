@@ -61,6 +61,19 @@ jobs:
           python -m pytest tests/ -q --strict-markers -rs
           -m realmachine
 
+  browser:
+    name: page JavaScript (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.0
+        with:
+          python-version: '3.13'
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - run: uv run --with playwright python -m playwright install --with-deps chromium
+      - run: uv run --with pytest --with playwright python -m pytest tests_browser/ -q --strict-markers
+
   lint:
     name: ruff
     runs-on: ubuntu-latest

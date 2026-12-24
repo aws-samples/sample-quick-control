@@ -8,11 +8,15 @@
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 import sys
 import time
 
 import area_engine as ae
+from chat_dom import JS_MSGS, as_turns, export_markdown, reply_to
+from cli_guard import EXIT_RETRY
 from web_urls import WEB_BASE
 
 INPUT = "[data-automation-id=chat-message-input]"
@@ -43,18 +47,19 @@ def _text(pg) -> str:
     return "\n".join(x for x in (pg.evaluate(JS_CHAT) or "").split("\n") if x.strip())
 
 
-def wait_idle(pg, timeout: float = 300) -> None:
-    """等生成结束:先给 6 秒让它开始,再要求停止按钮连续 4 次不在且文字不变。超时退 1。"""
-    t0, calm, last, seen = time.time(), 0, "", False
+def wait_idle(pg, timeout: float = 300) -> list[dict]:
+    """等生成结束:先给 6 秒让它开始,再要求停止按钮连续 4 次不在、没有正在写的消息、内容不变。返回消息;超时退 5。"""
+    t0, calm, last, seen = time.time(), 0, None, False
     while time.time() - t0 < timeout:
         pg.wait_for_timeout(1500)
-        busy, now = pg.evaluate(JS_BUSY), pg.evaluate(JS_CHAT)
+        busy, now = pg.evaluate(JS_BUSY), pg.evaluate(JS_MSGS)
+        busy = busy or any(m["live"] for m in now)
         seen = seen or busy
         calm = calm + 1 if not busy and now == last and (seen or time.time() - t0 > 6) else 0
         last = now
         if calm >= 4:
-            return
-    _die(f"{timeout:.0f}s 内没有生成完(用 chat-read 再看)")
+            return now
+    _die(f"{timeout:.0f}s 内没有生成完(用 chat-read 再看)", EXIT_RETRY)
 
 
 def open_chat_page(pg, new: bool = False) -> None:
@@ -71,12 +76,14 @@ def conversation(pg) -> str:
     return m[1] if m else ""
 
 
-def send(pg, text: str, wait: bool = True) -> None:
+def send(pg, text: str, wait: bool = True, as_json: bool = False) -> None:
     box = pg.locator(INPUT).first
+    had = (box.input_value() or "").strip()
+    if had and had != text.strip():
+        _die(f"输入框里有 {len(had)} 字没发出的草稿,没有动它;在网页上清掉再来", 2)
     box.fill(text)
     if (box.input_value() or "") != text:
         _die("输入框里的内容与要发的不一致,没有发送")
-    before = len(_text(pg))
     pressed = -9
     for k in range(120):
         # 没人接 Enter 的两种情形:页面刚打开;Quick 还在生成(创建技能的开场白分几段出,段间停止按钮会消失几秒)。
@@ -91,11 +98,50 @@ def send(pg, text: str, wait: bool = True) -> None:
         box.fill("")   # 草稿会被 Quick 记住,别留给下一次
         _die("按了 Enter,输入框没有清空 —— 可能没发出去")
     if not wait:
-        print(f"✓ 已发送(不等回复) conversation={conversation(pg)}")
+        print(json.dumps({"ok": True, "waited": False, "conversation": conversation(pg)}) if as_json
+              else f"✓ 已发送(不等回复) conversation={conversation(pg)}")
         return
-    wait_idle(pg)
-    print(_text(pg)[max(0, before - 200):][-3000:])
-    print(f"conversation={conversation(pg)}")
+    out = reply_to(text, wait_idle(pg))
+    if not out:
+        _die("生成结束了,但没有出现新的回复")
+    if as_json:
+        print(json.dumps({"ok": True, "waited": True, "sent": text, "reply": out, "conversation": conversation(pg)}, ensure_ascii=False))
+    else:
+        print(f"{out}\nconversation={conversation(pg)}")
+
+
+def attach(pg, path: str) -> None:
+    """给下一条消息带上本地文件。输入框旁出现文件名才算成。"""
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path):
+        _die(f"文件不存在:{path}", 2)
+    name = os.path.basename(path)
+    with pg.expect_file_chooser(timeout=10000) as fc:
+        pg.locator("[data-automation-id=chat-attach]").first.click()
+        pg.get_by_role("menuitem", name=re.compile(r"^(上传文件|Upload files)$")).first.click()
+    fc.value.set_files(path)
+    gone = pg.locator("button[aria-label='删除附件']:visible,button[aria-label^='Remove attachment']:visible")
+    for _ in range(40):
+        pg.wait_for_timeout(500)
+        if gone.count() and name in _text(pg):
+            print(f"✓ 已附上 {name}(随下一条 chat-send 发出)")
+            return
+    _die(f"选了文件,20 秒内输入框旁没出现 {name}")
+
+
+def export(pg, path: str | None, tools: bool) -> None:
+    path = os.path.expanduser(path or f"~/Downloads/quick-web-{time.strftime('%Y%m%d-%H%M%S')}.md")
+    if os.path.exists(path):
+        _die(f"{path} 已存在,不覆盖", 2)
+    btn = pg.locator("button[aria-label='导出对话']:visible,button[aria-label='Export conversation']:visible")
+    try:
+        btn.first.wait_for(state="visible", timeout=15000)
+    except Exception as e:
+        _die(f"当前页没有导出按钮(先 chat-open 打开一个对话;{type(e).__name__})")
+    n = export_markdown(pg, path, btn.first.click, tools)
+    if not n:
+        _die("选了 Markdown,9 秒内没有生成内容")
+    print(f"✓ 已导出 {n} 字 → {path}")
 
 
 def _entry(pg, names):
@@ -220,19 +266,47 @@ def delete_chat(pg, title: str) -> None:
     _die("点了确认,对话仍在列表里")
 
 
+def _go_conversation(pg, cid: str):
+    """换到指定对话:已有标签开着就用它,没有就在当前标签打开。开着多个标签时,「第一个标签」不一定是你要的对话。"""
+    if not re.fullmatch(r"[0-9a-f-]{36}", cid):
+        _die(f"对话 id 不对:{cid!r}(chat-send 会打印 conversation=…)", 2)
+    for p in pg.context.pages:
+        if conversation(p) == cid:
+            return p
+    pg.goto(WEB_BASE + "chat?conversationId=" + cid, wait_until="domcontentloaded")
+    try:
+        pg.locator(".message").first.wait_for(state="visible", timeout=30000)
+    except Exception as e:
+        _die(f"打开了对话 {cid},30 秒内没有出现消息({type(e).__name__})")
+    return pg
+
+
 def dispatch(pg, c: str, a: list[str]) -> None:
+    if "--conversation" in a:
+        i = a.index("--conversation")
+        if i + 1 >= len(a):
+            _die("--conversation 后面要跟对话 id", 2)
+        pg = _go_conversation(pg, a[i + 1])
+        a = a[:i] + a[i + 2:]
     if c == "chat-new":
         open_chat_page(pg, new=True)
         print("✓ 新对话")
     elif c == "chat-send":
         open_chat_page(pg)
-        send(pg, a[0], wait="--no-wait" not in a)
+        send(pg, a[0], wait="--no-wait" not in a, as_json="--json" in a)
+    elif c == "chat-attach":
+        open_chat_page(pg)
+        attach(pg, a[0])
+    elif c == "chat-export":
+        open_chat_page(pg)
+        export(pg, next((x for x in a if not x.startswith("--")), None), "--with-tools" in a)
     elif c == "chat-read":
         open_chat_page(pg)
-        print(_text(pg))
+        print(json.dumps(as_turns(pg.evaluate(JS_MSGS)), ensure_ascii=False) if "--json" in a else _text(pg))
     elif c == "chat-list":
         open_chat_page(pg)
-        print("\n".join(titles(pg)) or "(35 秒内没读到任何历史对话)")
+        ts = titles(pg)
+        print(json.dumps(ts, ensure_ascii=False) if "--json" in a else "\n".join(ts) or "(35 秒内没读到任何历史对话)")
     elif c == "chat-open":
         open_chat_page(pg)
         _history_row(pg, a[0]).click()

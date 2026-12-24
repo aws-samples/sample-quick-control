@@ -17,6 +17,12 @@
   "result": "pass",
   "how": "auto:read"
  },
+ "desktop:approvals": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:read"
+ },
  "desktop:area": {
   "date": "2026-12-24",
   "app": "1.2.5120",
@@ -89,6 +95,12 @@
   "result": "pass",
   "how": "auto:read"
  },
+ "desktop:compact": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:chat"
+ },
  "desktop:connect": {
   "date": "2026-12-24",
   "app": "1.2.5120",
@@ -113,6 +125,18 @@
   "app": "1.2.5120",
   "result": "pass",
   "how": "auto:read"
+ },
+ "desktop:context-usage": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:chat"
+ },
+ "desktop:create-space": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
  },
  "desktop:delete-chat": {
   "date": "2026-12-24",
@@ -247,6 +271,12 @@
   "result": "pass",
   "how": "auto:chat"
  },
+ "desktop:recap": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:chat"
+ },
  "desktop:refresh-connections": {
   "date": "2026-12-24",
   "app": "1.2.5120",
@@ -270,6 +300,12 @@
   "app": "1.2.5120",
   "result": "moved",
   "how": "auto:moved"
+ },
+ "desktop:rename": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:roundtrip"
  },
  "desktop:rename-chat": {
   "date": "2026-12-24",
@@ -310,8 +346,8 @@
  "desktop:session-tabs": {
   "date": "2026-12-24",
   "app": "1.2.5120",
-  "result": "moved",
-  "how": "auto:moved"
+  "result": "pass",
+  "how": "auto:chat"
  },
  "desktop:set-browser": {
   "date": "2026-12-24",
@@ -378,6 +414,18 @@
   "app": "1.2.5120",
   "result": "pass",
   "how": "auto:roundtrip"
+ },
+ "desktop:slash": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:read"
+ },
+ "desktop:sources": {
+  "date": "2026-12-24",
+  "app": "1.2.5120",
+  "result": "pass",
+  "how": "auto:chat"
  },
  "desktop:status": {
   "date": "2026-12-24",
@@ -475,7 +523,19 @@
   "result": "pass",
   "how": "auto:read"
  },
+ "web:chat-attach": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
  "web:chat-delete": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:chat-export": {
   "date": "2026-12-24",
   "app": "web",
   "result": "pass",
@@ -542,6 +602,24 @@
   "how": "auto:asset"
  },
  "web:create-space": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:dashboard": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:dashboard-pdf": {
+  "date": "2026-12-24",
+  "app": "web",
+  "result": "pass",
+  "how": "auto:asset"
+ },
+ "web:dataset": {
   "date": "2026-12-24",
   "app": "web",
   "result": "pass",

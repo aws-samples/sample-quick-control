@@ -2,9 +2,9 @@
  "kind": "architecture",
  "direction": "LR",
  "theme": "aws",
- "title": "sample-quick-control · two targets, one protocol",
- "subtitle": "Callers → script layer → two local CDP targets → Amazon Quick; every connection stays on 127.0.0.1",
- "footer": "Judges live once in app_editor.py: version = one button's exact text · exact confirm labels · stop on a question · account from QUICK_WEB_ACCOUNT",
+ "title": "sample-quick-control · three channels",
+ "subtitle": "UI actions go over CDP (127.0.0.1 only); dashboards and datasets are edited as JSON through the official API",
+ "footer": "One command at a time per port · exit 5 instead of a half-finished answer · failures keep a screenshot",
  "groups": [
   {
    "id": "caller",
@@ -31,75 +31,42 @@
   {
    "id": "cc",
    "label": "Claude Code",
-   "sub": "calls any script",
+   "sub": "or your own script",
    "icon": "glyph:agent",
    "group": "caller",
    "layer": 0
   },
   {
-   "id": "repo",
-   "label": "Content repo",
-   "sub": "local HTML portal",
-   "icon": "glyph:doc",
-   "group": "caller",
-   "layer": 0
-  },
-  {
-   "id": "you",
-   "label": "Your scripts",
-   "sub": "subprocess · exit codes",
+   "id": "api",
+   "label": "quick_api.py",
+   "sub": "dashboards as JSON",
    "icon": "glyph:terminal",
-   "group": "caller",
-   "layer": 0
-  },
-  {
-   "id": "chas",
-   "label": "chrome_as.py",
-   "sub": "13 web areas · --app writes",
-   "icon": "glyph:browser",
-   "group": "skill",
-   "layer": 1
-  },
-  {
-   "id": "pipe",
-   "label": "Content pipeline",
-   "sub": "app_fill · app_feed_* · doctor",
-   "icon": "glyph:batch",
    "group": "skill",
    "layer": 1
   },
   {
    "id": "qctl",
    "label": "quick_ctl.py",
-   "sub": "full desktop driver",
+   "sub": "drives the desktop app",
    "icon": "glyph:terminal",
    "group": "skill",
    "layer": 1
   },
   {
-   "id": "lib",
-   "label": "app_editor.py",
-   "sub": "single home of judges",
-   "icon": "glyph:audit",
+   "id": "chas",
+   "label": "chrome_as.py",
+   "sub": "17 areas · chat · apps",
+   "icon": "glyph:browser",
    "group": "skill",
-   "layer": 2,
-   "pulse": true
+   "layer": 1
   },
   {
-   "id": "chrome",
-   "label": "CDP Chrome",
-   "sub": ":9445 · persistent profile",
-   "icon": "glyph:browser",
+   "id": "cli",
+   "label": "aws CLI",
+   "sub": "owns the credentials",
+   "icon": "glyph:key",
    "group": "local",
-   "layer": 3
-  },
-  {
-   "id": "day",
-   "label": "Daily Chrome",
-   "sub": "sign-in pages",
-   "icon": "glyph:browser",
-   "group": "local",
-   "layer": 3
+   "layer": 2
   },
   {
    "id": "desk",
@@ -107,45 +74,58 @@
    "sub": "Electron · CDP :9333",
    "icon": "glyph:service",
    "group": "local",
+   "layer": 2
+  },
+  {
+   "id": "chrome",
+   "label": "CDP Chrome",
+   "sub": ":9445 · own profile",
+   "icon": "glyph:browser",
+   "group": "local",
+   "layer": 2
+  },
+  {
+   "id": "qsapi",
+   "label": "QuickSight API",
+   "sub": "versions · rollback",
+   "icon": "glyph:chart",
+   "group": "quick",
    "layer": 3
   },
   {
    "id": "web",
-   "label": "Quick on the web",
-   "sub": "Spaces · Apps · Feed · Routines",
+   "label": "Quick service",
+   "sub": "chat · Spaces · Apps",
    "icon": "glyph:cdn",
    "group": "quick",
-   "layer": 4
-  },
-  {
-   "id": "sso",
-   "label": "Sign-in",
-   "sub": "by hand, once",
-   "icon": "glyph:user",
-   "group": "quick",
-   "layer": 4
+   "layer": 3
   }
  ],
  "edges": [
+  {
+   "from": "cc",
+   "to": "api",
+   "flow": "request"
+  },
+  {
+   "from": "cc",
+   "to": "qctl",
+   "flow": "request"
+  },
   {
    "from": "cc",
    "to": "chas",
    "flow": "request"
   },
   {
-   "from": "you",
-   "to": "qctl",
-   "flow": "request"
+   "from": "api",
+   "to": "cli",
+   "flow": "write"
   },
   {
-   "from": "repo",
-   "to": "pipe",
-   "flow": "request"
-  },
-  {
-   "from": "pipe",
-   "to": "lib",
-   "flow": "control"
+   "from": "cli",
+   "to": "qsapi",
+   "flow": "write"
   },
   {
    "from": "qctl",
@@ -160,26 +140,14 @@
    "label": "CDP"
   },
   {
-   "from": "lib",
-   "to": "chrome",
-   "flow": "write"
+   "from": "desk",
+   "to": "web",
+   "flow": "request"
   },
   {
    "from": "chrome",
    "to": "web",
    "flow": "request"
-  },
-  {
-   "from": "web",
-   "to": "sso",
-   "flow": "aux",
-   "static": true
-  },
-  {
-   "from": "qctl",
-   "to": "day",
-   "flow": "aux",
-   "label": "sign-in"
   }
  ]
 }

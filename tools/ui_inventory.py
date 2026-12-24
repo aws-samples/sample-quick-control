@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""界面功能清单:桌面端每个按钮 / 开关 / 菜单项,要么有对应命令,要么写明为什么不做。
+"""界面功能清单:桌面端与网页版每个按钮 / 开关 / 菜单项,要么有对应命令,要么写明为什么不做。
 
-  uv run --with playwright python tools/ui_inventory.py scan     # 真机扫一遍,列出没登记的控件(有就退 1)
+  uv run --with playwright python tools/ui_inventory.py scan [web]   # 真机扫一遍,列出没登记的控件(有就退 1)
   uv run python tools/ui_inventory.py --check                    # CI:登记表合法、指向的命令都存在(不碰真机)
   uv run python tools/ui_inventory.py report                     # 重写 docs/ui-inventory.md
 
@@ -24,7 +24,9 @@ for d in ("scripts", "tools"):
 
 import cmd_coverage as cov  # noqa: E402
 
-REGISTRY = os.path.join(ROOT, "tests", "ui_inventory.json")
+# 哪一端 → (登记表, 命令行名)。报告合成一份
+SIDES = {"desktop": os.path.join(ROOT, "tests", "ui_inventory.json"), "web": os.path.join(ROOT, "tests", "ui_inventory_web.json")}
+TITLES = {"desktop": "桌面端", "web": "网页版"}
 REPORT = os.path.join(ROOT, "docs", "ui-inventory.md")
 KINDS = ("cmd", "skip", "todo")
 
@@ -44,6 +46,10 @@ JS_SCAN = r"""() => {
 }"""
 
 
+JS_TOOLBAR = r"""() => [...document.querySelectorAll('[data-automation-id^=analysis_navbar_],[data-automation-id^=dashboard_navbar_],[data-automation-id^=dashboard_button_],[data-automation-id=bookmarks_button],[data-automation-id=layout_view_dropdown],[data-automation-id=threshold-alerts-button],[data-automation-id=q-build-button]')]
+  .filter(e => e.getBoundingClientRect().width).map(e => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean)"""
+
+
 def normalize(label: str, names) -> str:
     """去掉条目名字、计数、当前值,让同一个控件永远是同一个键(纯函数,有单测)。"""
     t = label.strip()
@@ -56,17 +62,23 @@ def normalize(label: str, names) -> str:
     t = re.sub(r"^(Sort by|Sorted by) .+$", r"\1 …", t)
     t = re.sub(r"^(Actions for|Edit|Toggle|Run|Install|Toggle status for|Open|View) (?!<名字>)(.+?)( now)?$",
                lambda m: f"{m[1]} <名字>{m[3] or ''}" if m[1] in ("Actions for", "Toggle", "Install", "Toggle status for") or m[3] else m[0], t)
+    t = re.sub(r"^Show \d+ more$", "Show N more", t)
+    t = re.sub(r"^(Go to page|page|第) ?\d+( 页)?$", r"\1 N", t)
+    t = re.sub(r"^(上下文使用|任务控制：需要输入) [\d.]+%?$", r"\1 N", t)
+    t = re.sub(r"^按照? ?.{1,20} ?排序$", "按 … 排序", t)
     t = re.sub(r"\s*\(?\b\d+\b\)?\s*(unread|new)?$", "", t)
     return t.strip()
 
 
-def load() -> dict:
-    with open(REGISTRY, encoding="utf-8") as fh:
+def load(side: str = "desktop") -> dict:
+    if not os.path.exists(SIDES[side]):
+        return {}
+    with open(SIDES[side], encoding="utf-8") as fh:
         return json.load(fh)
 
 
-def problems(reg: dict) -> list[str]:
-    cmds = set(cov.cli_commands(cov.CLIS["desktop"]))
+def problems(reg: dict, side: str = "desktop") -> list[str]:
+    cmds = set(cov.cli_commands(cov.CLIS[side]))
     bad = []
     for key, v in reg.items():
         kind, _, rest = v.partition(":")
@@ -77,16 +89,81 @@ def problems(reg: dict) -> list[str]:
     return bad
 
 
-def render(reg: dict) -> str:
-    n = {k: sum(v.startswith(k + ":") for v in reg.values()) for k in KINDS}
-    out = ["# 界面功能清单(桌面端)", "", "> 由 `tools/ui_inventory.py report` 从 `tests/ui_inventory.json` 生成,不要手改。", "",
-           f"共 {len(reg)} 个控件:有命令 {n['cmd']},不做 {n['skip']},待做 {n['todo']}。", ""]
-    for kind, title in (("cmd", "有对应命令"), ("todo", "待做"), ("skip", "不做,以及为什么")):
-        rows = [(k, v.partition(":")[2]) for k, v in sorted(reg.items()) if v.startswith(kind + ":")]
-        if rows:
-            out += [f"## {title}", "", "| 界面上的控件 | " + ("命令" if kind == "cmd" else "说明") + " |", "|---|---|"]
-            out += [f"| {k.replace('|', '/')} | {'`' + v + '`' if kind == 'cmd' else v} |" for k, v in rows] + [""]
+def render(regs: dict[str, dict]) -> str:
+    out = ["# 界面功能清单", "", "> 由 `tools/ui_inventory.py report` 从 `tests/ui_inventory*.json` 生成,不要手改。", ""]
+    for side, reg in regs.items():
+        n = {k: sum(v.startswith(k + ":") for v in reg.values()) for k in KINDS}
+        out += [f"## {TITLES[side]}", "", f"共 {len(reg)} 个控件:有命令 {n['cmd']},不做 {n['skip']},待做 {n['todo']}。", ""]
+        for kind, title in (("cmd", "有对应命令"), ("todo", "待做"), ("skip", "不做,以及为什么")):
+            rows = [(k, v.partition(":")[2]) for k, v in sorted(reg.items()) if v.startswith(kind + ":")]
+            if rows:
+                out += [f"### {TITLES[side]}:{title}", "", "| 界面上的控件 | " + ("命令" if kind == "cmd" else "说明") + " |", "|---|---|"]
+                out += [f"| {k.replace('|', '/')} | {'`' + v + '`' if kind == 'cmd' else v} |" for k, v in rows] + [""]
     return "\n".join(out)
+
+
+def scan_web() -> dict[str, str]:
+    """网页版:每区开一个自己的标签(冷加载 20 秒以上,逐个等太慢),扫完关掉,不碰用户的标签。"""
+    import area_engine as ae
+    import chrome_as as c
+    import cli_guard
+    cli_guard.deadline("scan web", 600)
+    found: dict[str, str] = {}
+    pw, b, pg0 = c._page("quicksight")
+    ctx = pg0.context
+    areas = list(dict.fromkeys(c.AREA_ALIAS[a] for a in (*c.AREAS, "skills", "plugins", "knowledge", "brand", "connections", "datasources")))
+
+    def take(pg, where: str, names=()) -> None:
+        got = pg.evaluate(JS_SCAN)
+        # 右侧会话面板的标签页写着打开的 App / 文件名,不在行里:从「X 的操作」取出 X 一并抹掉
+        opened = {m[1] for x in got if (m := re.match(r"^\w+\|(.+?) +的操作$", x))}
+        for x in got:
+            side, _, label = x.partition("|")
+            t = normalize(label, [*(names if side == "row" else []), *opened])
+            if t and t != "<名字>" and len(t) < 60:
+                found.setdefault(t, where)
+
+    try:
+        for i in range(0, len(areas), 5):
+            tabs = []
+            for slug in areas[i:i + 5]:
+                p = ctx.new_page()
+                p.goto(c.WEB_BASE + slug, wait_until="commit")
+                tabs.append((slug, p))
+            for slug, p in tabs:
+                print(f"  · {slug}", file=sys.stderr, flush=True)
+                try:
+                    p.wait_for_load_state("domcontentloaded")
+                    rs = ae.settled_rows(p)
+                    take(p, slug, [r["name"] for r in rs])
+                    k = next((n for n, r in enumerate(rs) if r["hasMenu"]), None)
+                    if k is not None:
+                        for x in ae.open_row_menu(p, k):
+                            found.setdefault("菜单:" + normalize(x.split("\n")[0].split(",")[0], []), slug)
+                except ae.AreaError as e:
+                    print(f"  ! {slug}:{e}(这一区没扫全)", file=sys.stderr)
+                finally:
+                    p.close()
+        # 控制面板详情页:只收工具栏(图表里的按钮和工作表名字是内容)
+        p = ctx.new_page()
+        p.goto(c.WEB_BASE + "dashboards", wait_until="domcontentloaded")
+        ae.settled_rows(p)
+        href = p.evaluate("() => (document.querySelector('[data-qc-row] a[href]') || {}).href || null")
+        if href:
+            p.goto(href, wait_until="commit")
+            p.locator("[data-automation-id=analysis_navbar_export]").wait_for(state="visible", timeout=60000)
+            for t in p.evaluate(JS_TOOLBAR):
+                found.setdefault("控制面板:" + t, "dashboard")
+        p.close()
+        p = ctx.new_page()
+        p.goto(c.WEB_BASE + "chat", wait_until="domcontentloaded")
+        p.locator("[data-automation-id=chat-message-input]").first.wait_for(state="visible", timeout=40000)
+        p.wait_for_timeout(3000)
+        take(p, "chat")
+        p.close()
+    finally:
+        c._close(pw, b)
+    return found
 
 
 def scan() -> dict[str, str]:
@@ -154,25 +231,26 @@ def scan() -> dict[str, str]:
 
 def main() -> int:
     a = sys.argv[1:]
-    if a == ["scan"]:
-        reg, found = load() if os.path.exists(REGISTRY) else {}, scan()
+    if a and a[0] == "scan" and a[1:] in ([], ["web"]):
+        side = "web" if a[1:] else "desktop"
+        reg, found = load(side), scan_web() if side == "web" else scan()
         new = {k: v for k, v in found.items() if k not in reg}
         gone = [k for k in reg if k not in found]
         print(f"扫到 {len(found)} 个控件;登记 {len(reg)};没登记 {len(new)};登记了但这次没看到 {len(gone)}(随内容出现,不算错)")
         for k, w in sorted(new.items()):
             print(f"  + {k}   ← {w}")
         return 1 if new else 0
+    regs = {side: load(side) for side in SIDES}
     if a == ["report"]:
         with open(REPORT, "w", encoding="utf-8") as fh:
-            fh.write(render(load()))
+            fh.write(render(regs))
         print(f"→ {REPORT}")
         return 0
     if a == ["--check"]:
-        reg = load()
-        bad = problems(reg)
-        if not os.path.exists(REPORT) or open(REPORT, encoding="utf-8").read() != render(reg):
+        bad = [f"[{side}] {x}" for side, reg in regs.items() for x in (problems(reg, side) or ([] if reg else ["登记表是空的"]))]
+        if not os.path.exists(REPORT) or open(REPORT, encoding="utf-8").read() != render(regs):
             bad.append("docs/ui-inventory.md 与登记表不一致,先跑 report")
-        print("\n".join(bad) or f"✓ 界面清单 {len(reg)} 条一致")
+        print("\n".join(bad) or f"✓ 界面清单 {sum(map(len, regs.values()))} 条一致")
         return 1 if bad else 0
     print(__doc__)
     return 2

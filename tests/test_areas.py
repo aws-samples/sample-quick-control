@@ -52,13 +52,18 @@ def test_name_from_menu_label(label, name):
 class FakePage:
     """settled_rows 只用到 evaluate / wait_for_timeout。"""
 
-    def __init__(self, frames):
-        self.frames, self.n = frames, 0
+    def __init__(self, frames, failed=None):
+        self.frames, self.n, self.failed, self.retries = frames, 0, failed, 0
 
     def evaluate(self, js):
         busy, names = self.frames[min(self.n, len(self.frames) - 1)]
         if js is ae.JS_LOADING:
             return busy
+        if js is ae.JS_RETRY:
+            self.retries += 1
+            return True
+        if js in (ae.JS_SAYS_EMPTY, ae.JS_FAILED):
+            return True if js is ae.JS_SAYS_EMPTY else self.failed
         self.n += 1
         return [{"menu": "", "title": n, "aria": ""} for n in names]
 
@@ -76,8 +81,23 @@ def test_still_loading_is_an_error_not_an_empty_list():
         ae.settled_rows(FakePage([(True, [])]), timeout_s=0.05)
 
 
-def test_really_empty_list_is_empty():
+def test_really_empty_list_is_empty(monkeypatch):
+    monkeypatch.setattr(ae, "EMPTY_FAST_S", 0.0)
     assert ae.settled_rows(FakePage([(False, [])])) == []
+
+
+def test_failed_area_is_not_reported_as_empty(monkeypatch):
+    monkeypatch.setattr(ae, "EMPTY_FAST_S", 0.0)
+    pg = FakePage([(False, [])], failed="无法加载 重试")
+    with pytest.raises(ae.AreaError, match="加载失败"):
+        ae.settled_rows(pg)
+    assert pg.retries == 1                       # 只替用户点一次,不无限重试
+
+
+def test_retry_recovers_a_failed_area(monkeypatch):
+    monkeypatch.setattr(ae, "EMPTY_FAST_S", 0.0)
+    pg = FakePage([(False, []), (False, ["A"]), (False, ["A"])], failed="无法加载 重试")
+    assert [r["name"] for r in ae.settled_rows(pg)] == ["A"]
 
 
 def test_delete_without_yes_never_touches_the_page():
@@ -115,7 +135,7 @@ def test_connect_all_without_yes_only_lists(monkeypatch, capsys):
 def test_inventory_registry_is_valid_and_report_fresh():
     reg = ui.load()
     assert len(reg) > 150 and ui.problems(reg) == []
-    assert open(ui.REPORT, encoding="utf-8").read() == ui.render(reg)
+    assert open(ui.REPORT, encoding="utf-8").read() == ui.render({k: ui.load(k) for k in ui.SIDES})
 
 
 def test_inventory_rejects_unknown_command_and_missing_reason():

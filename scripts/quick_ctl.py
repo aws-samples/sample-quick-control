@@ -25,7 +25,14 @@
   open-chat "<关键词>"       按标题打开历史对话(完整标题优先,否则唯一包含;有歧义退 2)
   delete-chat "<完整标题>"|--current --yes   删除历史对话(不可逆;只认完整标题或当前打开的那个,删后回读)
   search-chats "<词>"        搜索对话,打印命中标题(结束时清掉搜索词)
-  export                     导出当前对话(列出可选格式)
+  export [路径] [--with-tools]   把当前对话写成 Markdown 文件(PDF 走系统保存框,做不了)
+  context-usage              上下文用了多少、离自动压缩还剩多少
+  compact --yes              立即压缩上下文(前文只剩摘要)
+  recap                      让 Quick 用一句话回顾当前对话
+  sources                    最后一条带来源的回复引用了什么
+  session-tabs               当前对话打开着哪些文件
+  slash                      列出可用的斜杠命令(直接 send "/命令" 就能用)
+  approvals                  哪些对话在等你批准、批准什么(只列,不替你点)
 
 ━━━ 模型/参数 ━━━
   set-model <Fast|Balanced|Smart>   切换模型质量
@@ -59,7 +66,7 @@
   feed [--ask "<问题>"]      Activity feed：列出条目 / 就 feed 提问
   feed-done "<条目关键词>"   把 feed 条目标记为 done
   agents [--search "<词>"]   Agents & skills：列出/搜索 agent
-  run-agent "<agent名>"      在新对话里 @ 该 agent
+  run-agent "<agent名>" ["<要它做的事>"]   在新对话里 @ 该 agent;带第二个参数就发出并打印回答
   mission [--filter All|Needs input]   Mission Control 运行历史(Schedules → routines)
   routines [--search "<词>"]   左栏 Routines:列出例程
   run-routine "<例程名>" --yes  立即执行一次例程(⚠ 真实执行)
@@ -83,6 +90,7 @@
 ━━━ 对话 / 信息流的零散动作 ━━━
   incognito on|off                              新对话的无痕开关
   chat-do "<对话完整标题>" "<菜单项>" [--yes]     Pin conversation / Mark as unread / Copy name / Archive…
+  create-space "<名字>" ["<说明>"]                建空间;删除用 area-do spaces "<名字>" Delete --yes
   rename-chat "<完整标题>" "<新标题>"
   todos  |  todos add "<标题>" ["<备注>"]  |  todos done|delete "<完整标题>"   信息流的待办
   calendar                                      信息流的日历(今天的日程)
@@ -91,22 +99,30 @@
 
 ━━━ 消息操作(对当前对话最后一条消息;找不到退 1)━━━
   msg-copy / msg-react       回复上的 Copy / Add reaction(回读表情面板)
-  msg-reply / msg-edit       用户消息上的 Reply in thread / Edit message(回读 Rerun 出现)
+  msg-reply "<文本>"         在线程里回复最后一条回复,等回答并打印
+  msg-edit "<文本>"          把最后一条我发的消息改成这段并重跑,打印新回答
   msg-more                   旧的 Agent actions 菜单新版已无 ⇒ 退 4
 
 ━━━ 已退役(新版无入口,退 4)━━━
-  task-list / session-tabs   旧顶栏按钮
+  task-list                  旧顶栏按钮
 
 ━━━ 逃生舱 ━━━
   eval "<js>"                页面内执行 JS 返回结果
   wait-idle [超时秒]         等生成结束(看文字稳定)
-  wait-done [超时秒]         只看 Stop 按钮判完成;超时退 1
+  wait-done [超时秒]         只看 Stop 按钮判完成;超时退 5
+
+退出码:0 成 · 1 失败 · 2 参数不对或拒绝执行 · 3 等人处理 · 4 新版已无此入口 · 5 稍后再试(没生成完 / 另一条命令正占着 Quick)
+--json:send / ask / read / list-chats / area 可加,输出给程序读
 
 覆盖度:每条命令最近一次真机验证见 docs/coverage.md(tools/cmd_coverage.py)
 
 环境变量: QUICK_CDP_PORT（默认 9333）
 """
 import sys, os, re, time, json, subprocess
+
+import cli_guard
+from chat_dom import JS_MSGS, as_turns, export_markdown, reply_to
+from cli_guard import EXIT_RETRY
 
 PORT = os.environ.get("QUICK_CDP_PORT", "9333")
 CDP = f"http://127.0.0.1:{PORT}"
@@ -211,15 +227,21 @@ def _page():
     # no_defaults:否则 Playwright 接入时把 prefers-color-scheme 强制成 light,断开又还原 ——
     # 主题为 System 且系统深色时,每条命令都让 Quick 黑白闪一次(真机 2026-12-24)
     b = pw.chromium.connect_over_cdp(CDP, no_defaults=True)
-    pg=None
-    for c in b.contexts:
-        for page in c.pages:
-            try:
-                if "Amazon Quick" in (page.title() or ""): pg=page;break
-            except Exception: pass
-        if pg: break
-    if pg is None: pg=b.contexts[0].pages[0]
+    pg = next((p for c in b.contexts for p in c.pages if is_main_window(p)), None)
+    if pg is None:
+        n = sum(len(c.pages) for c in b.contexts)
+        b.close(); pw.stop()
+        print(f"✗ :{PORT} 上有 {n} 个页面,没有一个是 Quick 主窗口", file=sys.stderr); sys.exit(1)
     return pw,b,pg
+
+
+def is_main_window(page) -> bool:
+    """主窗口标题以产品名结尾。2026-11 起改叫 AWS Quick;旧代码只认 Amazon Quick,认不到就拿第一个页面顶替 ——
+    改名后每条命令都在靠这个兜底(真机 2026-12-24)。兜底已删:认不出就报错。"""
+    try:
+        return bool(re.search(r"(Amazon|AWS) Quick$", page.title() or ""))
+    except Exception:      # 页面正在关闭
+        return False
 
 # 卡在「关闭中」的对话框遮罩:data-closed / data-ending-style 都在,却还挂在 DOM 上拦截指针
 _JS_STUCK_OVERLAY = "()=>!!document.querySelector('[data-slot=dialog-overlay][data-ending-style]')"
@@ -281,6 +303,9 @@ _JS_HOME_TAB = """t => { const e=[...document.querySelectorAll('main [role=tab],
 
 def _nav(pg, label: str) -> str:
     new = nav_label(label)
+    if pg.locator("[role=alertdialog]:visible").count():   # 上一条命令中断留下的确认框:挡住整页,后面每条命令都会超时。Esc = 取消,不会执行它
+        print("(有个没处理的确认框,已按 Esc 取消)", file=sys.stderr)
+        pg.keyboard.press("Escape"); pg.wait_for_timeout(600)
     # 先限定在左栏 <nav> 里找:页面正文里也有同名按钮(信息流卡片上的「Chat」、顶栏的「Feed」开关)
     side = pg.locator("nav").get_by_role("button", name=nav_name_re(new))
     loc = side.first if side.count() else pg.get_by_role("button", name=nav_name_re(new)).first   # Mission control 在顶栏
@@ -342,18 +367,34 @@ def _generating(pg):
     except Exception: pass
     return False
 
-def _wait_idle(pg, before_len, timeout=240):
-    """等生成结束：文字稳定 N 轮 + 无 Stop 按钮 + 尾部不再是 Thinking。
-    思考停顿会让文字暂时不变,故要求更长稳定窗口(4轮≈6s)且不在生成态。"""
-    stable=0; last=""
-    dl=time.time()+timeout
-    while time.time()<dl:
-        time.sleep(1.5); cur=_txt(pg)
-        gen=_generating(pg)
-        if cur==last and not gen: stable+=1
-        else: stable=0; last=cur
-        if stable>=4 and len(cur)>before_len: break
-    return last
+
+def _wait_idle(pg, timeout=240):
+    """等生成结束:没有 Stop 按钮、没有正在写的消息、文字 4 轮(约 6 秒)不变。
+    到时没等到 ⇒ 退 5。以前超时也照常返回,ask 会把写了一半的回答当完整回答(2026-12-24 读代码发现)。"""
+    stable, last, dl = 0, None, time.time() + timeout
+    while time.time() < dl:
+        time.sleep(1.5)
+        cur = pg.evaluate(JS_MSGS)
+        stable = stable + 1 if cur == last and not _generating(pg) and not any(m["live"] for m in cur) else 0
+        last = cur
+        if stable >= 4: return cur
+    _fail(f"{timeout:.0f}s 内没有生成完(还在写;稍后用 read 看,或 stop)", EXIT_RETRY)
+
+
+def _submit(pg, text: str) -> None:
+    """填进输入框并发出。
+    输入框里有别的字 = 用户没发完的草稿 ⇒ 拒绝(2),不清空;确认可丢就先跑 clear-input。"""
+    box = _inp(pg).first
+    had = (box.input_value() or "").strip()
+    if had and had != text.strip():
+        _fail(f"输入框里有 {len(had)} 字没发出的草稿,没有动它。确认不要了就先 clear-input", 2)
+    box.click(); box.fill(text)
+    for k in range(20):
+        if k % 5 == 0: box.press("Enter")     # 输入框没清空 = 没发出去,再按不会发两遍
+        time.sleep(0.4)
+        if not (box.input_value() or "").strip(): return
+    _fail("按了 Enter,输入框没有清空 —— 可能没发出去")
+
 
 def wait_done(timeout=300, start_grace=45):
     """纯看 Stop 按钮判生成完成(不读文字,最可靠,适合看板等长静默 artifact)。
@@ -378,26 +419,28 @@ def wait_done(timeout=300, start_grace=45):
                 gone+=1
                 if gone>=5:   # Stop 连续消失 ≈10s,确认完成
                     print("DONE"); return
-        print("TIMEOUT"); sys.exit(1)   # 超时必须与完成区分(真机 2026-12-17:曾打印 TIMEOUT 仍退 0)
+        print("TIMEOUT"); sys.exit(EXIT_RETRY)   # 超时必须与完成区分(真机 2026-12-17:曾打印 TIMEOUT 仍退 0)
     finally:
         b.close(); pw.stop()
 
-def send(text, wait=True):
+def send(text, wait=True, timeout=240, as_json=False):
+    """发一条并只打印这一次的回复全文(以前打印整页最后 14 行:长回复被截断,还混进界面文字)。"""
     pw,b,pg=_page()
     try:
-        box=_inp(pg); box.click(); box.press("Meta+A"); box.press("Backspace")
-        box.type(text,delay=8); time.sleep(0.3)
-        before=len(_txt(pg)); box.press("Enter")
-        if not wait: print("✓ 已发送(不等回复)"); return
-        last=_wait_idle(pg, before)
-        nl=[l for l in last.split("\n") if l.strip()]
-        print("=== 对话尾部 ==="); print("\n".join(nl[-14:]))
+        _submit(pg, text)
+        if not wait: print(json.dumps({"ok": True, "waited": False}) if as_json else "✓ 已发送(不等回复)"); return
+        out = reply_to(text, _wait_idle(pg, timeout))
+        if not out: _fail("生成结束了,但没有出现新的回复")
+        print(json.dumps({"ok": True, "waited": True, "sent": text, "reply": out, "url": _href(pg)}, ensure_ascii=False) if as_json else out)
     finally: b.close();pw.stop()
 
 def type_only(text):
     pw,b,pg=_page()
     try:
-        box=_inp(pg); box.click(); box.press("Meta+A"); box.press("Backspace"); box.type(text,delay=10)
+        box=_inp(pg).first; had=(box.input_value() or "").strip()
+        if had and had != text.strip():
+            _fail(f"输入框里有 {len(had)} 字没发出的草稿,没有动它。确认不要了就先 clear-input", 2)
+        box.click(); box.fill(text)
         print(f"✓ 已输入(未发送): {text[:60]}")
     finally: b.close();pw.stop()
 
@@ -406,10 +449,12 @@ def clear_input():
     try: box=_inp(pg);box.click();box.press("Meta+A");box.press("Backspace");print("✓ 已清空")
     finally: b.close();pw.stop()
 
-def read(full=False):
+def read(full=False, as_json=False):
     """只读对话气泡(.message);当前页没有气泡时退回 <main>。"""
     pw,b,pg=_page()
     try:
+        if as_json:
+            print(json.dumps(as_turns(pg.evaluate(JS_MSGS)), ensure_ascii=False)); return
         msgs = pg.locator(".message").all_inner_texts()
         text = "\n".join(msgs) if msgs else _main_text(pg)
         lines=[l for l in text.split("\n") if l.strip()]
@@ -452,17 +497,18 @@ def regenerate():
         if not rerun.count():
             _fail("进入编辑态后没有 Rerun 按钮")
         _click(rerun.first, "Rerun"); time.sleep(2)
-        _wait_idle(pg, 0, 240)
+        _wait_idle(pg)
         if rerun.count():
             _fail("点了 Rerun 仍停在编辑态")
         print("✓ 已重新生成")
     finally: b.close();pw.stop()
 
-def list_chats():
+def list_chats(as_json=False):
     pw,b,pg=_page()
     try:
         _clear_chat_search(pg)
         items = [h["title"] for h in _history(pg)]
+        if as_json: print(json.dumps(list(dict.fromkeys(items)), ensure_ascii=False)); return
         print("\n".join(dict.fromkeys(items)) if items else "(无历史对话)")
     finally: b.close();pw.stop()
 
@@ -520,15 +566,19 @@ def search_chats(q):
         box.first.fill(""); time.sleep(0.4)
     finally: b.close();pw.stop()
 
-def export():
+# 导出的内容由页面生成后交给系统保存窗口,会停在那里等人选位置 ⇒ 在页面里接住内容,自己写文件。用完还原
+def export(path=None, tools=False):
+    """导出当前对话为 Markdown 文件。PDF 由系统保存窗口处理,接不住,不做。"""
+    path = os.path.expanduser(path or f"~/Downloads/quick-{time.strftime('%Y%m%d-%H%M%S')}.md")
+    if os.path.exists(path): _fail(f"{path} 已存在,不覆盖", 2)
     pw,b,pg=_page()
     try:
         btn = _btn(pg, "Export conversation")
         if not btn.count():
             _fail("当前页没有 Export conversation(先 open-chat 打开一个对话)")
-        _click(btn, "Export conversation"); time.sleep(0.8)
-        menu = [x.strip() for x in pg.locator("[role=menuitem]").all_inner_texts() if x.strip()]
-        print("✓ 已触发导出" + (f";可选格式:{' | '.join(menu)}" if menu else ""))
+        n = export_markdown(pg, path, lambda: _click(btn, "Export conversation"), tools)
+        if not n: _fail("选了 Markdown,9 秒内没有生成内容")
+        print(f"✓ 已导出 {n} 字 → {path}")
     finally: b.close();pw.stop()
 
 def _open_menu_pick(pg, opener_text, item_text):
@@ -756,8 +806,8 @@ def feed(ask=None):
             if not btn.count():
                 _moved("Feed → Ask Quick about your feed")
             _click(btn, "Ask feed"); time.sleep(0.5)
-            box=_inp(pg); box.click(); box.type(ask,delay=8); box.press("Enter")
-            print(_wait_idle(pg,len(_txt(pg)))[-800:])
+            _submit(pg, ask)
+            print(reply_to(ask, _wait_idle(pg)) or _fail("生成结束了,但没有出现新的回复"))
         else:
             print(t[:1500])
     finally: b.close();pw.stop()
@@ -792,16 +842,29 @@ def agents(search=None):
             time.sleep(1.2); print(_main_text(pg)[:1500])
     finally: b.close();pw.stop()
 
-def run_agent(name):
+def run_agent(name, text=None):
+    """@ 一个 agent;带 text 就连同指令一起发出并等回复。从候选里点名字整个相等的那一项 ——
+    以前是按 Enter 选第一个,再看输入框是不是以 @名字 开头:一个都没选中时这个检查也成立。"""
     pw,b,pg=_page()
     try:
         _nav(pg, "Chat")
-        box=_inp(pg); box.click(); box.press("Meta+A"); box.press("Backspace"); box.type("@"+name,delay=25); time.sleep(1.2)
-        pg.keyboard.press("Enter"); time.sleep(0.6)  # 选中第一个匹配
-        val = box.first.input_value() or ""
-        if not val.lower().startswith("@" + name.lower()):
-            _fail(f"@{name} 之后输入框是 {val[:40]!r}")
-        print(f"✓ 已 @{name}（可继续 send 指令）")
+        box=_inp(pg).first
+        if (box.input_value() or "").strip(): _fail("输入框里有没发出的草稿,没有动它。确认不要了就先 clear-input", 2)
+        box.click(); box.type("@"+name, delay=25)
+        seen=[]
+        for _ in range(15):
+            pg.wait_for_timeout(400)
+            opts = pg.locator("[role=option]:visible:not([data-automation-id^=chat-history]):not([data-automation-id^=chat-history] *)")
+            seen = [x.strip().split("\n")[0] for x in opts.all_inner_texts()]
+            if name in seen: break
+        else:
+            box.fill(""); _fail(f"@ 候选里没有『{name}』;看到的:{' | '.join(seen[:8]) or '(无)'}", 2)
+        opts.nth(seen.index(name)).click(); time.sleep(0.5)
+        if not text:
+            print(f"✓ 已 @{name}(未发送;要发就用 run-agent \"{name}\" \"<指令>\")"); return
+        head = box.input_value() or ""
+        box.press("End"); box.type((" " if head and not head.endswith(" ") else "") + text, delay=5); box.press("Enter")
+        print(reply_to(text, _wait_idle(pg)) or _fail("生成结束了,但没有出现新的回复"))
     finally: b.close();pw.stop()
 
 def _click_mission_filter(pg, flt: str) -> bool:
@@ -878,25 +941,6 @@ def msg_react():
         print("✓ 已打开表情反应")
     finally: b.close();pw.stop()
 
-def msg_reply():
-    """新版「Reply in thread」在用户消息上(回复上没有);两处都找。"""
-    pw,b,pg=_page()
-    try:
-        ok = _act_in(pg,".message.user","Reply in thread") or _act_in(pg,".message.assistant","Reply in thread")
-        if not ok: _fail("消息上没有 Reply in thread")
-        time.sleep(0.6); print("✓ 已打开线程回复")
-    finally: b.close();pw.stop()
-
-def msg_edit():
-    """编辑用户自己最后一条消息(进入可编辑态;出现 Cancel / Rerun 即成功)。"""
-    pw,b,pg=_page()
-    try:
-        if not _act_in(pg,".message.user","Edit message"): _fail("最后一条用户消息上没有 Edit message")
-        time.sleep(0.5)
-        if not pg.locator(".message.user").last.get_by_role("button", name="Rerun").count(): _fail("没进入编辑态(无 Rerun)")
-        print("✓ 已进入编辑态(Cancel 退出 / Rerun 重跑)")
-    finally: b.close();pw.stop()
-
 def msg_more():
     _moved("消息的 Agent actions 菜单(新版回复上只剩 Copy / Add reaction / Speak message)")
 
@@ -904,8 +948,6 @@ def msg_more():
 def task_list():
     _moved("顶栏 Task list")
 
-def session_tabs():
-    _moved("顶栏 Session tabs")
 
 # ───────── My computer：本地文件夹 ─────────
 def list_folders():
@@ -1177,7 +1219,7 @@ def do_eval(js):
 
 def wait_idle(timeout=180):
     pw,b,pg=_page()
-    try: _wait_idle(pg,0,int(timeout)); print("✓ 生成结束/空闲")
+    try: _wait_idle(pg,int(timeout)); print("✓ 生成结束/空闲")
     finally: b.close();pw.stop()
 
 
@@ -1459,6 +1501,9 @@ def area_cmd(c, a):
 def main():
     if len(sys.argv)<2: print(__doc__); return
     c=sys.argv[1]; a=sys.argv[2:]
+    def need(xs, i, usage):
+        if len(xs) <= i or not xs[i].strip(): _fail(f"用法: {usage}", 2)
+        return xs[i]
     def opt(flag): return flag in a
     def val(flag,d=None):
         return a[a.index(flag)+1] if flag in a and a.index(flag)+1<len(a) else d
@@ -1466,18 +1511,18 @@ def main():
     elif c=="status": status()
     elif c=="screenshot": screenshot(a[0] if a and not a[0].startswith("-") else "/tmp/quick.png")
     elif c=="map": do_map(a[0] if a else "/tmp/quick_screen.json")
-    elif c in ("send","ask"): send(a[0], wait=not opt("--no-wait"))
+    elif c in ("send","ask"): send(need(a, 0, f'{c} "<文本>"'), wait=not opt("--no-wait"), as_json=opt("--json"))
     elif c=="type": type_only(a[0])
     elif c=="clear-input": clear_input()
-    elif c=="read": read(full=opt("--full"))
+    elif c=="read": read(full=opt("--full"), as_json=opt("--json"))
     elif c=="stop": stop()
     elif c=="new-chat": new_chat()
     elif c=="regenerate": regenerate()
-    elif c=="list-chats": list_chats()
+    elif c=="list-chats": list_chats(as_json=opt("--json"))
     elif c=="open-chat": open_chat(a[0])
     elif c=="delete-chat": delete_chat("--current" if opt("--current") else a[0], yes=opt("--yes"))
     elif c=="search-chats": search_chats(a[0])
-    elif c=="export": export()
+    elif c=="export": export(next((x for x in a if not x.startswith("--")), None), tools=opt("--with-tools"))
     elif c=="set-model": set_model(a[0])
     elif c=="set-effort": set_effort(a[0])
     elif c=="set-mode": set_mode(a[0])
@@ -1492,19 +1537,20 @@ def main():
     elif c=="feed": feed(ask=val("--ask"))
     elif c=="feed-done": feed_done(a[0])
     elif c=="agents": agents(search=val("--search"))
-    elif c=="run-agent": run_agent(a[0])
+    elif c=="run-agent": run_agent(a[0], a[1] if len(a) > 1 else None)
     elif c=="mission": mission(flt=val("--filter"))
     elif c=="connectors": connectors(search=val("--search"))
     elif c=="artifacts": artifacts()
     # 消息操作
     elif c=="msg-copy": msg_copy()
-    elif c=="msg-reply": msg_reply()
-    elif c=="msg-edit": msg_edit()
     elif c=="msg-react": msg_react()
     elif c=="msg-more": msg_more()
     # 顶栏
     elif c=="task-list": task_list()
-    elif c=="session-tabs": session_tabs()
+    elif c in ("context-usage","compact","slash","recap","sources","session-tabs","approvals"):
+        import quick_chat; quick_chat.dispatch(c, a)
+    elif c in ("msg-reply","msg-edit"):
+        import quick_chat; quick_chat.dispatch(c, [need(a, 0, f'{c} "<文本>"')])
     # My computer 本地文件夹
     elif c=="list-folders": list_folders()
     elif c=="add-folder-dialog": add_folder_dialog()
@@ -1529,11 +1575,11 @@ def main():
     elif c=="routines": routines(search=val("--search"))
     elif c=="run-routine": run_routine(a[0], yes=opt("--yes"))
     elif c in ("area","area-menu","area-do","area-toggle","favorite","rename"): area_cmd(c, a)
-    elif c in ("setting","incognito","chat-do","rename-chat","todos","calendar","feed-reply","connect-all"):
+    elif c in ("setting","incognito","chat-do","rename-chat","create-space","todos","calendar","feed-reply","connect-all"):
         import quick_more; quick_more.dispatch(c, a)
     elif c=="eval": do_eval(a[0])
     elif c=="wait-idle": wait_idle(a[0] if a else 180)
     elif c=="wait-done": wait_done(int(a[0]) if a else 300)
     else: print(f"未知命令: {c}\n{__doc__}",file=sys.stderr); sys.exit(1)
 
-if __name__=="__main__": main()
+if __name__=="__main__": cli_guard.run(main, PORT, is_main_window)
