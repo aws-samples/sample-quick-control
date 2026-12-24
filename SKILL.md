@@ -149,7 +149,7 @@ $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-a
 |---|---|
 | 附件挂 669KB HTML 让它复刻 | ❌ 只建了空框架 |
 | 分 15 批、每批 ~33K 字符(多板块) | ❌ 被摘要成空壳,保真 **27%** |
-| **一条消息一个板块**(≤24K 字符) | ✅ 三个真实门户 **97–99.9%** |
+| **一条消息一个板块**(≤24K 字符) | ✅ 三个真实门户逐条一致 **96–99%** |
 
 **步骤**(每步的判据都在脚本里):
 
@@ -160,8 +160,8 @@ $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-a
    - 有超长板块或图文分条:`app_feed_parts.py split` 按 `<h3>` 切 → 内容仓生成 `_ORDER.json` → `app_feed_parts.py check` → `feed`。
    - 图单独喂:`app_feed_svgs.py`(组装时插入的 SVG 不在 section 文件里,不单独喂就是 0/N)。
 4. **发布**:`publish-app --app <id>`(新版在会话面板「<App> 的操作」菜单里;点**对话框内**的「发布」)。
-5. **补空壳**:`app_fill.py … topup` 读**已发布** `/view/`、只重发 <600 字符的板块并报重复 id。实测要多轮(27%→49%→…→97%)。**未发布就 topup 会把补好的当空壳重发。**
-6. **校验**:`make doctor APP=<id>`(只读,含重复/空壳/版本号/输入框);文本/结构读 `/view/`(`app_editor.read_view`,~12s);图形用 `verify_app_visual.py "/view/<App名>"`(数 `#111823` 像素占比)。交付门禁(标题/版本横幅/重复板块)住在内容仓。
+5. **补空壳**:`app_fill.py … topup` 读**已发布** `/view/`、只重发 <600 字符的板块并报重复 id。**未发布就 topup 会把补好的当空壳重发。**
+6. **校验**:🔴 `app_diff.py <app_id> <原文.html|sections 目录> [--counts]` 逐条列缺 / 改 / 重(只读,15s);`make doctor APP=<id>`(只读);文本/结构读 `/view/`(`app_editor.read_view`,~12s);图形用 `verify_app_visual.py "/view/<App名>"`(数 `#111823` 像素占比)。交付门禁住在内容仓。
 7. **门户改了**:`app_fill.py … replace --map map.json`(App 会自行重命名 section id,先读 `/view/` 拿真实 id)。
 
 **灌入的硬事实**:

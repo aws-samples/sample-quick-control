@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-318%20(309%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-56%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.2.2-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-337%20(328%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-58%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.3.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
@@ -206,7 +206,9 @@ cd .. && make doctor APP=<app_id>                            # 只读体检
 3. **超时 ≠ 失败，版本 +1 ≠ 改对。** 先发布，再读已发布的 `/view/` 页决定重发什么。
 4. **Quick 用选择题反问就停下。** 只认**发送后新出现且未作答**的题（旧题留在会话里）；流水线退 3，由人作答，绝不替人选。
 
-实测保真度：批量 **27%** → 一板块一条 **79.1%** → 加版本号判据 + 位置规则 + 切分 **97.5%（1 轮）**；此后三个真实门户 97.3% / 99.3% / 99.9%。
+**搬得准不准，用 `app_diff.py` 逐条核对**（标题 / 段落 / 单元格 / 图中文字一条条配对）。2026-12-25 对三个已发布门户实测（只算发布后没再改过的板块）：80 个板块里 73 个一字不差；12,371 条里一致 12,120 条（98.0%）、缺 241、改 10、重 20。缺的几乎都是整块内容：三张图、一个板块的约三分之二。
+
+早期只比字数：批量 27% → 一板块一条 79.1% → 加版本号判据 + 位置规则 + 切分 97.5%。这个比值答不出缺了哪句，一漏一重还会抵消，已停用。
 
 > ⚠️ 这里的每个写操作（建 / 追加 / 发布 / 共享）都会改真实资产。先在一个可丢弃的 App 上试；不要对不属于你的 App 跑写命令。App 写命令必须显式 `--app <uuid>`，没有「取第一个标签」的兜底。
 
@@ -251,6 +253,7 @@ ls -la ~/.claude/skills/amazon-quick-control
 | `app_editor.py` | **共享原语库** —— 所有判据的唯一实现：版本号、会话面板展开、选择题反问检测、编辑会话标签认领、`elementFromPoint` 可点判据、确认按钮精确匹配、读已发布页 |
 | `app_fill.py` | `seed`（逐板块追加）/ `topup`（补空壳、报重复）/ `replace`（门户改了同步进 App） |
 | `app_feed_parts.py` | `split`（按 `<h3>` 切超长板块，纯函数）/ `check`（校验 `_ORDER.json`）/ `feed`（正文分段 + 每张图一条） |
+| `app_diff.py` | 已发布 App 与本地原文逐条核对：缺 / 改 / 重 / 多各列清单；只读，有差异退 1，读不到退 3 |
 | `app_feed_svgs.py` | SVG 逐张喂进 App；位置规则「追加而非替换 / 已存在则不动」 |
 | `space_upload.py`、`space_delete_files.py` | 逐个上传 Space 文件 + 300s 轮询列表（~1MB 文件 >120s 才出现）/ 按文件名删除 |
 | `verify_app_visual.py` | 密集逐屏截图 + 底板色像素判据 |
@@ -267,7 +270,7 @@ make mutate                # 变异验证：每条登记的变异都必须让对
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **318 项**（309 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
+四层，共 **337 项**（328 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
 - **单元**（`test_unit.py`、`test_web_ensure.py`）：17 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
 - **区域与清单**（`test_areas.py`）：会改动的菜单项要 `--yes`、行整名匹配、「还在加载」报错而不是当空表、清单不留条目名
@@ -278,7 +281,7 @@ make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 - **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
 - **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、55 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-**变异测试**：`tests/mutations.ini` 56 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+**变异测试**：`tests/mutations.ini` 58 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
 
 > 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
@@ -288,7 +291,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **309 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 无真机层 | `-m "not realmachine"` | **328 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
 | 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 

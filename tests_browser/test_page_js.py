@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for d in ("tools", "scripts"):
     sys.path.insert(0, os.path.join(ROOT, d))
 
+import app_diff  # noqa: E402
+import app_editor as ed  # noqa: E402
 import area_engine as ae  # noqa: E402
 import chat_dom as cd  # noqa: E402
 import quick_chat as qc  # noqa: E402
@@ -157,3 +159,9 @@ def test_confirm_clicks_only_the_dialog_that_names_the_item(page):
     assert page.evaluate("() => window.hit") is None
     assert page.evaluate(ae.JS_CONFIRM, ["probe.md", "Delete"]) is True
     assert page.evaluate("() => window.hit") == "dlg"
+
+
+def test_view_html_takes_outermost_sections_only(page):
+    page.set_content('<nav>n</nav><section id="a"><p>甲</p><section id="b"><p>乙</p></section></section><section id="c"><p>丙</p></section>')
+    got = app_diff.parse(page.evaluate(ed._JS_VIEW_HTML))
+    assert [(s.id, [x.text for x in s.items]) for s in got] == [("a", ["甲", "乙"]), ("c", ["丙"])]

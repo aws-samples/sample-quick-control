@@ -128,6 +128,8 @@ _JS_VIEW_PROBE = """() => {
   return {chars: (document.body ? document.body.innerText : '').length, sections: secs};
 }"""
 
+_JS_VIEW_HTML = """() => [...document.querySelectorAll('section')].filter(s => !s.parentElement.closest('section')).map(s => s.outerHTML).join('\\n')"""
+
 
 # ───────────────────────── 纯函数判据(有单测 + 变异验证) ─────────────────────────
 
@@ -480,8 +482,9 @@ def view_settled(prev: dict | None, cur: dict | None) -> bool:
     return len(prev.get("sections", [])) == len(cur.get("sections", [])) and prev.get("chars") == cur.get("chars")
 
 
-def read_view(page, app_id: str, timeout_s: int = VIEW_TIMEOUT_S) -> dict | None:
+def read_view(page, app_id: str, timeout_s: int = VIEW_TIMEOUT_S, with_html: bool = False) -> dict | None:
     """读【已发布】/view/ 的板块结构:{chars, sections:[{id,chars,tables,svgs}]}。读不到返回 None 并打印原因。
+    with_html=True 时再带 html(最外层 section 的 outerHTML 拼起来,给 app_diff 逐条核对)。
 
     固化的四个坑(2026-09-06~08 真机,第 5 次才全对):
     1. **标签必须在前台** —— iframe 惰性加载,后台标签里不挂载。
@@ -511,7 +514,7 @@ def read_view(page, app_id: str, timeout_s: int = VIEW_TIMEOUT_S) -> dict | None
                 last_err = f"{type(e).__name__}: {str(e)[:110]}"
                 continue
             if view_settled(prev.get(i), r):
-                return r
+                return {**r, "html": scope.evaluate(_JS_VIEW_HTML)} if with_html else r
             prev[i] = r
     print(f"    ⚠️ {timeout_s}s 内顶层文档与所有 frame 都没有稳定的正文(>VIEW_MIN_CHARS 字符、有 section 且连续两次一致)"
           + (f";最后一次探针报错 {last_err}" if last_err else ""), flush=True)

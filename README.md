@@ -11,9 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-318%20(309%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-56%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.2.2-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-337%20(328%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-58%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.3.0-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
 
@@ -209,7 +209,9 @@ cd .. && make doctor APP=<app_id>                            # read-only health 
 3. **Timeout ≠ failure, and version +1 ≠ correct.** Publish first, then read the published `/view/` page to decide what to resend.
 4. **If Quick asks a choice question, stop.** Only a *new, unanswered* question counts (old ones stay in the transcript); the pipeline exits 3 and a human answers — it never picks for you.
 
-Measured fidelity: batch **27 %** → one section per message **79.1 %** → plus the version judge, placement rules and splitting **97.5 % in one pass**; three real portals since then landed at 97.3 % / 99.3 % / 99.9 %.
+**`app_diff.py` checks the result item by item** (headings, paragraphs, table cells, text inside figures). Measured on 2026-12-25 on three published portals, counting only sections untouched since publishing: 73 of 80 sections match word for word; of 12,371 items, 12,120 match (98.0 %), 241 are missing, 10 changed, 20 duplicated. Nearly everything missing is a whole block: three figures and about two thirds of one section.
+
+Early runs compared character counts only: batch 27 % → one section per message 79.1 % → plus the version judge, placement rules and splitting 97.5 %. That ratio cannot say which sentence is missing, and a loss and a duplicate cancel out, so it is retired.
 
 > ⚠️ Every write here (create / append / publish / share) changes a real asset. Try it on a throwaway App first, and never point a write command at an App you don't own. App write commands require an explicit `--app <uuid>` — there is no "first tab" fallback.
 
@@ -255,6 +257,7 @@ ls -la ~/.claude/skills/amazon-quick-control
 | `app_editor.py` | **Shared primitives** — the only implementation of every judge: version number, session-panel opening, choice-question detection, editor-tab claiming, `elementFromPoint` clickability, exact-match confirmations, reading the published page |
 | `app_fill.py` | `seed` (append section by section) / `topup` (resend empty ones, report duplicates) / `replace` (sync a changed portal) |
 | `app_feed_parts.py` | `split` (cut oversize sections on `<h3>`, pure function) / `check` (validate `_ORDER.json`) / `feed` (text in parts + one message per figure) |
+| `app_diff.py` | Compare a published app with the local source item by item: lists missing / changed / duplicated / extra; read-only, exits 1 on differences, 3 if unreadable |
 | `app_feed_svgs.py` | Feed SVG figures one by one; placement rule "append, never replace; skip if already there" |
 | `space_upload.py`, `space_delete_files.py` | Upload Space files one by one with a 300 s list poll (≈1 MB files take >120 s to appear) / delete by file name |
 | `verify_app_visual.py` | Dense per-screen screenshots + a panel-colour pixel judge |
@@ -271,7 +274,7 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **318 tests** in total (309 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+Four layers, **337 tests** in total (328 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
 
 - **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
 - **Areas and inventory** (`test_areas.py`): mutating menu items need `--yes`, whole-name rows, "still loading" is an error rather than an empty list, no item names in the inventory
@@ -282,7 +285,7 @@ Four layers, **318 tests** in total (309 offline + 9 real-machine). Real-machine
 - **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
 - **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 55 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-**Mutation testing**: `tests/mutations.ini` registers 56 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+**Mutation testing**: `tests/mutations.ini` registers 58 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
 
 > Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
@@ -292,7 +295,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **309 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| No-real-machine layer | `-m "not realmachine"` | **328 passed / 0 skipped** — any skip here means a guardrail was silenced |
 | Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 
