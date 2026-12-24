@@ -15,3 +15,6 @@ docs/*.svg linguist-generated=true
 # 二进制
 *.png   binary
 *.ico   binary
+
+# 演示稿成品:单文件 HTML,字体与图都内嵌,PR 里折叠
+docs/deck/**/index.html linguist-generated=true -diff

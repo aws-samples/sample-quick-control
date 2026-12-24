@@ -17,7 +17,7 @@
 
 [English](./README.md) · **简体中文**
 
-**▶ [13 页演示稿](https://decks.aws.xin/quick-control/)** —— 怎么控制、怎么搬门户、怎么证明它能用、怎么上手
+**▶ [13 页演示稿](https://aws-samples.github.io/sample-quick-control/)**（GitHub Pages，← → 翻页，S 键看讲稿） —— 怎么控制、怎么搬门户、怎么证明它能用、怎么上手
 
 凡 Amazon Quick 界面能点的，都能程序化自动化：发消息 / 收回复 / 生成看板 / 建 App / 建 Flow / 深度研究 / 管理 Spaces —— 还能把整个本地 HTML 门户逐板块搬进 Space 与已发布的 App，每一步都以 Quick 自己维护的状态为判据。
 

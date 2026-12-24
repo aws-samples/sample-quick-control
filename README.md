@@ -17,7 +17,7 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-**▶ [13-page deck](https://decks.aws.xin/quick-control/)** (Chinese) — how it drives Quick, how a portal is moved, how it is proven to work, how to start
+**▶ [13-page deck](https://aws-samples.github.io/sample-quick-control/)** (Chinese, on GitHub Pages) — how it drives Quick, how a portal is moved, how it is proven to work, how to start
 
 If you can click it in the Amazon Quick UI, you can automate it: send messages, read replies, generate dashboards, build apps, build flows, run deep research, manage spaces — and move a whole local HTML portal into a Space and a published App, section by section, with every step judged by state Quick itself maintains.
 

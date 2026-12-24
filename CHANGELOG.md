@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Added
+- 演示稿发到 GitHub Pages:<https://aws-samples.github.io/sample-quick-control/>。成品在 `docs/deck/index.html`,改动推到 main 后由 `.github/workflows/pages.yml` 自动发布。
+
 ## [3.2.2] - 2026-12-24
 
 **Mission control 的按钮和筛选都是开关:先看状态再点。**
