@@ -6,7 +6,9 @@
 
 ━━━ 连接/状态 ━━━
   ensure                     确保 Quick 带调试端口运行（未开则带 --remote-debugging-port 重启）
-  status                     JSON 打印连接/URL/模型
+  status                     JSON 打印连接/URL/模型/当前对话的状态(state:thinking 在写 · needs_input 等你 · done 写完;不在对话里 = null)
+  status-all [--chats "<标题|id>" ...]  所有对话的状态:needs_input / thinking / queued / unread / idle(给看板用;选择题只有打开着才看得到)
+  focus                      把 Quick 窗口叫到前台
   screenshot [路径]          截图（默认 /tmp/quick.png）
   map [路径]                 dump 当前界面所有可交互元素（建选择器/排错用）
 
@@ -23,6 +25,7 @@
 ━━━ 历史/会话 ━━━
   list-chats                 列出左侧 Recents 历史对话
   open-chat "<关键词>"|<id>  按标题打开历史对话(完整标题优先,否则唯一包含;有歧义退 2)。同名时用 list-chats --json 里的 id
+  open-chat --next | --prev  下一个 / 上一个对话(到头绕回)
   delete-chat "<完整标题>"|--current --yes   删除历史对话(不可逆;只认完整标题或当前打开的那个,删后回读)
   search-chats "<词>"        搜索对话,打印命中标题(结束时清掉搜索词)
   export [路径] [--with-tools]   把当前对话写成 Markdown 文件(PDF 走系统保存框,做不了)
@@ -46,38 +49,41 @@
   web-search-toggle          开/关 Web search 上下文(回读勾选状态)
 
 ━━━ 导航 ━━━
-  nav <Chat|Feed|Library|Customize|Routines|Apps|Spaces|Mission control>   (旧名 New chat/Activity feed/My stuff/Agents & skills 自动映射)
-  settings <Settings|My context|Capabilities|My computer>   (2026-12:前两项在用户菜单,后两项 = 「Manage data sources and connections」)
+  nav <Chat|Feed|Library|Customize|Routines|Apps|Spaces|Mission control>   打开左栏任一区(旧名 New chat/Activity feed/My stuff/Agents & skills 自动映射)
+  settings <Settings|My context|Capabilities|My computer>   打开设置页(2026-12:前两项在用户菜单,后两项 = 「Manage data sources and connections」)
   click "<可见文字>"         点任意含该文字的按钮
   click-role "<label>"       按 aria-label 精确点按钮
 
 ━━━ 个性化(Settings 子页 + Feed 设置;已是目标值不点,改完回读) ━━━
   settings-show              只读:JSON 打印 颜色模式 / 发送键 / 默认浏览器 / 回复偏好字数 / 模型
-  set-theme <Light|Dark|System>
-  set-send-key <Enter|Cmd+Enter|Ctrl+Enter>
-  set-browser <System default|Google Chrome|Microsoft Edge|Brave|Firefox>
+  set-theme <Light|Dark|System>  切换颜色模式
+  set-send-key <Enter|Cmd+Enter|Ctrl+Enter>  哪个键发送
+  set-browser <System default|Google Chrome|Microsoft Edge|Brave|Firefox>  用哪个浏览器打开链接
   set-response-pref "<文本>"  每条消息都带上的指令(≤4000 字;传 "" 清空)
   setting ["<名字>" [<值>]]    其余设置:时区 / 默认 agent / 语音 / 通知 / 并行任务数 / 防睡眠…(不带参数列全部;开关写 on|off)
   feed-sources               只读:列出 feed 来源及开关状态
   toggle-feed-source "<来源名>" [on|off]   给 on/off 时幂等;不给则翻转
-  (set-feed-interval / clear-all-data:新版已无此入口 → 退 4)
+  set-feed-interval / clear-all-data  新版已无此入口 ⇒ 退 4
 
 ━━━ 各功能区动作 ━━━
   feed [--ask "<问题>"]      Activity feed：列出条目 / 就 feed 提问
-  feed-done "<条目关键词>"   把 feed 条目标记为 done
+  feed-done "<关键词>" [--undo]  把含这个词的那一张卡标记完成 / 撤销
   agents [--search "<词>"]   Agents & skills：列出/搜索 agent
   run-agent "<agent名>" ["<要它做的事>"]   在新对话里 @ 该 agent;带第二个参数就发出并打印回答
   mission [--filter All|Needs input]   Mission Control 运行历史(Schedules → routines)
   routines [--search "<词>"]   左栏 Routines:列出例程
-  run-routine "<例程名>" --yes  立即执行一次例程(⚠ 真实执行)
+  run-routine "<完整名字>" --yes [--wait]  立即执行一次例程(⚠ 真实执行);--wait 等跑完报结果
+  create-routine "<名字>" "<指令>" [--at HH:MM] --yes  建一个每天跑的例程(默认 09:00);删除用 area-do routines "<名字>" Delete --yes
   connectors [--search "<词>"]   Capabilities：列出连接器
   artifacts                  Library：列出生成的交付物
-  connectors / refresh-connections   右侧「All data and apps」面板的 CONNECTIONS(读后关面板)
+  refresh-connections        重读右侧「All data and apps」面板的 CONNECTIONS(读后关面板)
   connect <连接器完整名> [超时秒]     登录一个连接器:授权页开到有登录态的 Chrome,等到登录完成(退 3 = 要人处理)
-  list-folders               同一面板的 Local Folders
-  add-folder-dialog          同一面板的「Add to Local Folders」(弹系统选择器,需人工)
+  list-folders               列出已添加的本地文件夹
+  add-folder-dialog          添加本地文件夹(弹系统选择器,需人工)
   remove-folder              新版删除入口未定位 ⇒ 退 4(不猜,避免误删)
-  context-graph [--search 词] / context-memory [--search 词] / refresh-graph   My context 的 Knowledge graph / Memories 标签
+  context-graph [--search 词]  读 / 搜 My context 的 Knowledge graph
+  context-memory [--search 词]  读 / 搜 My context 的 Memories
+  refresh-graph              刷新 Knowledge graph
 
 ━━━ 任意区的列表(区:library routines apps spaces feed agents skills flows plugins connectors knowledge brand)━━━
   area <区> [--search 词] [--sort "<排序名>"]    列出条目(带开关 / 收藏状态);搜索与排序看完复原
@@ -89,10 +95,10 @@
 
 ━━━ 对话 / 信息流的零散动作 ━━━
   incognito on|off                              新对话的无痕开关
-  chat-do "<对话完整标题>" "<菜单项>" [--yes]     Pin conversation / Mark as unread / Copy name / Archive…
+  chat-do "<对话完整标题>" "<菜单项>" [--yes]     对话行菜单:Pin conversation / Mark as unread / Copy name / Archive…
   create-space "<名字>" ["<说明>"]                建空间;删除用 area-do spaces "<名字>" Delete --yes
-  rename-chat "<完整标题>" "<新标题>"
-  todos  |  todos add "<标题>" ["<备注>"]  |  todos done|delete "<完整标题>"   信息流的待办
+  rename-chat "<完整标题>" "<新标题>"              给对话改名,回读
+  todos · todos add "<标题>" ["<备注>"] · todos done|delete "<完整标题>"   信息流的待办:列出 / 新增 / 完成 / 删除
   calendar                                      信息流的日历(今天的日程)
   feed-reply "<卡片完整标题>" "<正文>"            只填回复草稿,不发送
   connect-all --yes                             依次给所有「需 Sign in」的连接器登录(真实授权)
@@ -121,7 +127,7 @@
 import sys, os, re, time, json, subprocess
 
 import cli_guard
-from chat_dom import CHAT_ROW, CONV_ID, JS_CHATS, JS_MSGS, as_turns, export_markdown, reply_to, switch_chat
+from chat_dom import CONV_ID, JS_MSGS, as_turns, chat_row, chats, export_markdown, reply_to, switch_chat
 from cli_guard import EXIT_RETRY
 
 PORT = os.environ.get("QUICK_CDP_PORT", "9333")
@@ -330,12 +336,13 @@ MAPJS = r"""
 
 # ---------- 命令 ----------
 def status():
+    import quick_watch
     pw,b,pg=_page()
     try:
         m = _model_button(pg)
         model = (m.inner_text() or "").strip() if m.count() else None   # 只有聊天页有模型按钮;别处给 null,不猜
-        chat = next((h["title"] for h in _history(pg) if h["active"]), None)   # 当前对话的标题(新对话 Quick 会自动起名)
-        print(json.dumps({"connected": True, "port": PORT, "url": _href(pg)[:75], "model": model, "chat_title": chat},
+        now = quick_watch.active_chat(pg); chat = now and now["title"]   # 当前对话的标题(新对话 Quick 会自动起名)
+        print(json.dumps({"connected": True, "port": PORT, "url": _href(pg)[:75], "model": model, "chat_title": chat, "state": now and now["state"]},
                          ensure_ascii=False))
     finally: b.close();pw.stop()
 
@@ -507,52 +514,51 @@ def list_chats(as_json=False):
     pw,b,pg=_page()
     try:
         _clear_chat_search(pg)
-        items = [h["title"] for h in _history(pg)]
-        if as_json: print(json.dumps(pg.evaluate(JS_CHATS), ensure_ascii=False)); return   # 带 id:同名对话靠它区分
+        rows = _history(pg); items = [h["title"] for h in rows]
+        if as_json: print(json.dumps([{"id": h["id"], "title": h["title"]} for h in rows], ensure_ascii=False)); return   # 带 id:同名对话靠它区分
         print("\n".join(dict.fromkeys(items)) if items else "(无历史对话)")
     finally: b.close();pw.stop()
 
 def open_chat(kw):
     pw,b,pg=_page()
     try:
-        by_id = bool(CONV_ID.fullmatch(kw))
-        t = kw if by_id else _pick_history(pg, kw, exact_only=False)
-        if by_id: _clear_chat_search(pg)
-        hit = [r for r in pg.evaluate(JS_CHATS) if (r["id"] if by_id else r["title"]) == t]
-        if len(hit) != 1 or not hit[0]["id"]:
-            _fail(f"『{t}』对应的对话有 {len(hit)} 个(应为 1)" + "".join(f"\n  {r['id']}  {r['title']}" for r in hit)
-                  + ("\n同名的用上面的 id 打开" if len(hit) > 1 else ""), 2)
-        row = pg.locator(f"[data-conv-id='{hit[0]['id']}']").first
-        if not switch_chat(pg, hit[0]["id"], lambda: _click(row, hit[0]["title"])):
-            _fail(f"点了『{hit[0]['title']}』,20 秒内没等到它的内容", EXIT_RETRY)
-        print(f"✓ 打开『{hit[0]['title']}』")
+        r = _pick_chat(pg, kw, exact_only=False)
+        row = chat_row(pg, r["id"])
+        if not switch_chat(pg, r["id"], lambda: _click(row, r["title"])):
+            _fail(f"点了『{r['title']}』,20 秒内没等到它的内容", EXIT_RETRY)
+        print(f"✓ 打开『{r['title']}』")
     finally: b.close();pw.stop()
 
 def delete_chat(kw, yes=False):
-    """kw = 完整标题;或 --current = 当前打开的对话(同名对话有多个时,先打开看清内容再删它)。"""
+    """kw = 完整标题或 id;或 --current = 当前打开的对话(同名对话有多个时,先打开看清内容再删它)。"""
     if not yes: print("⚠ 删除对话不可逆，需加 --yes 确认",file=sys.stderr); sys.exit(1)
     pw,b,pg=_page()
     try:
-        hist = _history(pg)
         if kw == "--current":
-            act = [i for i, h in enumerate(hist) if h["active"]]
-            if len(act) != 1:
+            act = [h for h in _history(pg) if h["active"]]
+            if len(act) != 1 or not act[0]["id"]:
                 _fail(f"Recents 里标为当前的对话有 {len(act)} 个(应为 1),没有删", 2)
-            t = hist[act[0]]["title"]
-            row = pg.locator(HISTORY_ITEM).nth(act[0])
+            r = act[0]
         else:
-            t = _pick_history(pg, kw, exact_only=True)   # 不可逆 ⇒ 只认完整标题,不做包含匹配
-            row = _history_row(pg, t)
-        before = [h["title"] for h in hist].count(t)
+            r = _pick_chat(pg, kw, exact_only=True)   # 不可逆 ⇒ 只认完整标题或 id
+        row = chat_row(pg, r["id"])
         row.hover(); time.sleep(0.3)
-        _click(row.get_by_role("button", name="More", exact=True), "More"); time.sleep(0.5)
-        _click(pg.get_by_role("menuitem", name="Delete", exact=True).first, "Delete"); time.sleep(0.6)
+        _click(row.get_by_role("button", name="More", exact=True), "More")
+        item = pg.get_by_role("menuitem", name="Delete", exact=True)
+        for _ in range(10):
+            time.sleep(0.3)
+            if item.count(): break
+        else:
+            have = pg.get_by_role("menuitem").all_inner_texts(); pg.keyboard.press("Escape")
+            _fail(f"『{r['title']}』的菜单里没有 Delete(例程跑出来的对话就没有),没有删。可选:{' | '.join(have)}"
+                  f"\n要从列表里拿掉:chat-do {r['id']} \"Remove from Recents\" --yes", 2)
+        _click(item.first, "Delete"); time.sleep(0.6)
         dlg = pg.get_by_role("alertdialog").or_(pg.get_by_role("dialog")).last
         if dlg.count():
             _click(dlg.get_by_role("button", name=re.compile(r"^(Delete|确认|Confirm)$")).last, "确认删除"); time.sleep(1.0)
-        if [h["title"] for h in _history(pg)].count(t) != before - 1:
-            _fail(f"『{t}』仍在 Recents 里")
-        print(f"✓ 已删除『{t}』")
+        if r["id"] in [h["id"] for h in _history(pg)]:
+            _fail(f"『{r['title']}』仍在 Recents 里")
+        print(f"✓ 已删除『{r['title']}』")
     finally: b.close();pw.stop()
 
 def search_chats(q):
@@ -691,13 +697,19 @@ def set_mode(name):
         if pg.get_by_role("dialog", name="Switch agent").count():   # 上一条命令留下的对话框先关掉
             pg.keyboard.press("Escape"); time.sleep(0.5)
         opener = _agent_opener(pg)
+        # 切到聊天页时 Quick 会把 agent 重置,按钮先显示旧名字再变 ⇒ 隔一会儿读两次都是它才算「已经是」
         if (opener.inner_text() or "").strip() == name:
-            print(f"✓ agent 已是 {name}"); return
-        _click(opener, "Switch agent"); time.sleep(0.8)
+            time.sleep(0.8)
+            if (_agent_opener(pg).inner_text() or "").strip() == name:
+                print(f"✓ agent 已是 {name}"); return
         dlg = pg.get_by_role("dialog", name="Switch agent")
-        if not dlg.count():
-            _fail("没打开 Switch agent 对话框")
         opts = dlg.get_by_role("option")
+        for _ in range(2):                    # 页面刚换完时第一下可能落空;对话框没开才再点
+            if not dlg.count(): _click(_agent_opener(pg), "Switch agent")
+            try: opts.first.wait_for(state="visible", timeout=4000); break
+            except Exception: continue        # 两次都没开由下一行报错
+        if not opts.count():
+            _fail("没打开 Switch agent 对话框")
         names = [agent_label_name(opts.nth(i).get_attribute("aria-label")) for i in range(opts.count())]
         if name not in names:
             pg.keyboard.press("Escape"); _fail(f"没有名为『{name}』的 agent;可选:{' | '.join(dict.fromkeys(names))[:300]}", 2)
@@ -706,7 +718,7 @@ def set_mode(name):
     # 回读用新连接 + 轮询:真机 2026-12-17 连跑时偶发 TargetClosedError(切 agent 后旧连接上的页面对象失效),
     # 单次立即读也会读到切换前的字
     now = ""
-    for _ in range(6):
+    for _ in range(16):
         time.sleep(0.5)
         pw,b,pg=_page()
         try: now = (_agent_opener(pg).inner_text() or "").strip()
@@ -815,20 +827,6 @@ def feed(ask=None):
             print(reply_to(ask, _wait_idle(pg)) or _fail("生成结束了,但没有出现新的回复"))
         else:
             print(t[:1500])
-    finally: b.close();pw.stop()
-
-def feed_done(kw):
-    """把**含 kw 的那一张** feed 卡标记完成(旧实现忽略 kw,永远点第一张)。没有 / 多于一张 ⇒ 不点。"""
-    pw,b,pg=_page()
-    try:
-        _area_text(pg, "Feed")
-        cards = pg.locator("*:has(> * [data-automation-id=feed-card-mark-done]), *:has(> [data-automation-id=feed-card-mark-done])")
-        hits = [i for i in range(cards.count()) if kw.lower() in (cards.nth(i).inner_text() or "").lower()]
-        if len(hits) != 1:
-            _fail(f"含『{kw}』的 feed 卡有 {len(hits)} 张(应为 1)", 2 if hits else 1)
-        card = cards.nth(hits[0])
-        _click(card.locator("[data-automation-id=feed-card-mark-done]").first, "Mark as done"); time.sleep(1.0)
-        print(f"✓ 已标记完成:{_first_line(card.inner_text() if card.count() else kw)[:60]}")
     finally: b.close();pw.stop()
 
 def agents(search=None):
@@ -973,12 +971,24 @@ def list_folders():
         print("\n".join(rows) if rows else "(没有本地文件夹)")
     finally: b.close();pw.stop()
 
+def _sheets() -> int | None:
+    """Quick 窗口上挂着几个系统面板。终端没有辅助功能权限 ⇒ None(没查到,不等于没有)。"""
+    r = subprocess.run(["osascript", "-e", f'tell application "System Events" to tell process "{APP_NAME}" to count sheets of window 1'],
+                       capture_output=True, text=True)
+    return int(r.stdout) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+
 def add_folder_dialog():
     pw,b,pg=_page()
     try:
         _open_pane(pg)
-        _click(_btn(pg, "Add to Local Folders"), "Add to Local Folders"); time.sleep(0.8)
-        print("✓ 已触发 Add Folder(系统文件夹选择器已弹出,需人工选)")
+        _click(_btn(pg, "Add to Local Folders"), "Add to Local Folders")
+        n = 0
+        for _ in range(10):
+            time.sleep(0.5)
+            n = _sheets()
+            if n != 0: break
+        if n == 0: _fail("点了 Add to Local Folders,系统文件夹选择器没有出现")
+        print("✓ 系统文件夹选择器已弹出,请选文件夹" if n else "⚠️ 已点 Add to Local Folders;没有辅助功能权限,看不到选择器有没有弹出,请到 Quick 里看")
     finally: b.close();pw.stop()
 
 def remove_folder():
@@ -1197,27 +1207,11 @@ def set_feed_interval(val):
 def clear_all_data(yes=False):
     _moved("Clear all data(新版 Settings 五个子页里都没有;Feed 菜单的 Clear feed 是另一回事)")
 
-def _routines(pg, search):
-    _nav(pg, "Routines")
-    if search:
-        pg.get_by_placeholder("Search routines", exact=False).first.fill(search); time.sleep(1.2)
-    names = pg.evaluate("""()=>[...document.querySelectorAll('main h2,main h3')].map(h=>h.innerText.trim()).filter(Boolean)""")
-    print("\n".join(names) if names else "(没有例程)")
-
 def routines(search=None):
+    import area_engine as ae
     pw,b,pg=_page()
-    try: _routines(pg, search)
-    finally: b.close();pw.stop()
-
-def run_routine(name, yes=False):
-    """立刻跑一次例程 —— 会真的执行(发邮件/写数据都可能),必须 --yes。"""
-    if not yes: print("⚠ run-routine 会真实执行该例程,需加 --yes 确认", file=sys.stderr); sys.exit(1)
-    pw,b,pg=_page()
-    try:
-        _nav(pg, "Routines")
-        btn = pg.get_by_role("button", name=f"Run {name}", exact=False).first
-        if btn.count() == 0: print(f"✗ 没找到例程『{name}』的 Run 按钮(先跑 routines 看准名字)", file=sys.stderr); sys.exit(1)
-        _click(btn, f"Run {name}"); time.sleep(1); print(f"✓ 已触发例程『{name}』")
+    try: _goto_area(pg, "routines"); ae.cmd_list(pg, search)
+    except ae.AreaError as e: _fail(str(e), e.code)
     finally: b.close();pw.stop()
 
 def do_eval(js):
@@ -1248,9 +1242,6 @@ _JS_PANE_EXPAND = """(name) => { const h=[...document.querySelectorAll('*')].fin
   if(!leaf) return 'no-section'; const t=leaf.closest('button,[role=button],[role=treeitem]')||leaf;
   if(t.getAttribute('aria-expanded')==='true') return 'open'; t.click(); return 'clicked' }"""
 
-_JS_HISTORY = """() => [...document.querySelectorAll('[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]')].map(e => ({
-  title: (e.querySelector('.history-item-title')||e).innerText.trim(), active: e.getAttribute('aria-selected')==='true' }))"""
-
 def _fail(msg: str, code: int = 1) -> None:
     print(f"✗ {msg}", file=sys.stderr); sys.exit(code)
 
@@ -1277,22 +1268,8 @@ def _clear_chat_search(pg) -> None:
     if box.count() and (box.first.input_value() or ""):
         box.first.fill(""); time.sleep(0.6)
 
-# 后一种 = 置顶 / 文件夹里的对话;漏了它,置顶过的对话就找不到(真机 2026-12-24)。两处选择器必须一致,有单测
-HISTORY_ITEM = CHAT_ROW
-
 def _history(pg) -> list:
-    return pg.evaluate(_JS_HISTORY)
-
-def title_index(titles: list, t: str) -> int | None:
-    """标题整个相等的第一行的下标;没有 ⇒ None。不能用 filter(has_text=):那是包含匹配,
-    删「X」时「X 续」排在前面就会删错(纯函数,有单测)。"""
-    return titles.index(t) if t in titles else None
-
-def _history_row(pg, t: str):
-    i = title_index([h["title"] for h in _history(pg)], t)
-    if i is None:
-        _fail(f"『{t}』已不在 Recents 里")
-    return pg.locator(HISTORY_ITEM).nth(i)
+    return chats(pg)
 
 def match_title(kw: str, titles) -> tuple[str | None, list]:
     """标题匹配:完全相等优先;否则唯一包含。返回 (命中, 候选)。命中 None 且候选多于 1 = 有歧义。"""
@@ -1333,17 +1310,23 @@ def pane_rows(pane_text: str, start: str, stops) -> list:
             rows.append(ln)
     return rows
 
-def _pick_history(pg, kw: str, exact_only: bool) -> str:
+def find_chat(rows: list, kw: str, exact_only: bool) -> tuple[dict | None, list]:
+    """按 id 或标题找一个对话:(命中, 候选)。纯函数,有单测。
+    exact_only(删除 / 改名用):标题要整个相等 —— 包含匹配会把「X」删成「X 续」。同名多个 ⇒ 不猜,把候选都给出来。"""
+    if CONV_ID.fullmatch(kw):
+        hit = [r for r in rows if r["id"] == kw]
+    else:
+        t = kw if exact_only else match_title(kw, [r["title"] for r in rows])[0]
+        hit = [r for r in rows if r["title"] == t] or ([] if exact_only else [r for r in rows if kw.lower() in r["title"].lower()])
+    return (hit[0] if len(hit) == 1 and hit[0]["id"] else None), hit
+
+def _pick_chat(pg, kw: str, exact_only: bool) -> dict:
     _clear_chat_search(pg)
-    titles = [h["title"] for h in _history(pg)]
-    if exact_only:
-        if titles.count(kw) != 1:
-            _fail(f"Recents 里标题恰好等于『{kw}』的对话有 {titles.count(kw)} 个(删除只认完整标题;先跑 list-chats)", 2)
-        return kw
-    hit, cands = match_title(kw, titles)
-    if hit is None:
-        _fail(f"『{kw}』{'有歧义:' + ' | '.join(cands[:6]) if cands else '没有匹配的对话'}", 2 if cands else 1)
-    return hit
+    r, cands = find_chat(_history(pg), kw, exact_only)
+    if r is None:
+        _fail(f"『{kw}』对应的对话有 {len(cands)} 个(应为 1)" + "".join(f"\n  {x['id']}  {x['title']}" for x in cands[:8])
+              + ("\n用上面的 id 指定" if cands else ";要写完整标题或 id,先跑 list-chats --json" if exact_only else ""), 2 if cands or exact_only else 1)
+    return r
 
 
 _JS_PANE_CLOSE = """() => { const h=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&(e.innerText||'').trim()==='All data and apps');
@@ -1527,7 +1510,9 @@ def main():
     elif c=="new-chat": new_chat()
     elif c=="regenerate": regenerate()
     elif c=="list-chats": list_chats(as_json=opt("--json"))
-    elif c=="open-chat": open_chat(a[0])
+    elif c in ("status-all","focus","feed-done","run-routine","create-routine") or (c=="open-chat" and (opt("--next") or opt("--prev"))):
+        import quick_watch; quick_watch.dispatch(c, a)
+    elif c=="open-chat": open_chat(need(a, 0, 'open-chat "<标题>"|<id>|--next|--prev'))
     elif c=="delete-chat": delete_chat("--current" if opt("--current") else a[0], yes=opt("--yes"))
     elif c=="search-chats": search_chats(a[0])
     elif c=="export": export(next((x for x in a if not x.startswith("--")), None), tools=opt("--with-tools"))
@@ -1543,7 +1528,6 @@ def main():
     elif c=="click": click(a[0])
     elif c=="click-role": click_role(a[0])
     elif c=="feed": feed(ask=val("--ask"))
-    elif c=="feed-done": feed_done(a[0])
     elif c=="agents": agents(search=val("--search"))
     elif c=="run-agent": run_agent(a[0], a[1] if len(a) > 1 else None)
     elif c=="mission": mission(flt=val("--filter"))
@@ -1581,7 +1565,6 @@ def main():
     elif c=="settings-show": settings_show()
     elif c=="clear-all-data": clear_all_data(yes=opt("--yes"))
     elif c=="routines": routines(search=val("--search"))
-    elif c=="run-routine": run_routine(a[0], yes=opt("--yes"))
     elif c in ("area","area-menu","area-do","area-toggle","favorite","rename"): area_cmd(c, a)
     elif c in ("setting","incognito","chat-do","rename-chat","create-space","todos","calendar","feed-reply","connect-all"):
         import quick_more; quick_more.dispatch(c, a)

@@ -63,6 +63,16 @@ def main() -> int:
         if pg is None:
             print(f"✗ 找不到 app_id={app_id} 的编辑器标签")
             return 1
+        if "--no-preflight" not in sys.argv:
+            d = ed.read_draft(pg, app_id)
+            if d is None:
+                print("✗ 读不到草稿 —— 没核对板块就不发(确认要跳过时加 --no-preflight)")
+                return 1
+            have = [s["id"] for s in d["sections"]]
+            bad = sorted({o["sec"] for o in plan if have.count(o["sec"]) != 1})
+            if bad:
+                print(f"✗ 这些板块在草稿里不是恰好一个:{' | '.join(bad)};草稿里有:{' | '.join(have)}")
+                return 1
         n = len(plan)
         print(f"共 {n} 张 SVG,从第 {start} 张开始\n", flush=True)
         ok = 0

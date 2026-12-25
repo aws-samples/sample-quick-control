@@ -1,5 +1,5 @@
 # 常用门禁一键跑。全部走 uv(全局铁律);真机相关目标需要 :9445 CDP Chrome 已登录。
-UVT = uv run --with pytest --with playwright --with "ruff>=0.12,<0.13"
+UVT = uv run --with pytest --with playwright --with "ruff>=0.12,<0.18"
 MUTATE ?= tools/mutate.py   # 自带的最小变异执行器(公开版)
 # 变异命令单独定义:UVT 里的 "ruff…" 双引号会截断外层 --cmd "…"(实测 /bin/sh 报 No such file)
 UVM = uv run --with pytest --with playwright

@@ -13,27 +13,27 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   tabs                        列出所有标签(编号+标题+URL)
   find <urlsub>               找含该 URL 子串的标签
   state <urlsub>              读 url/title/signedIn/h1
-  buttons <urlsub>            感知:扫全页可点元素(索引+文字)
+  buttons <urlsub>            列出全页可点元素(索引+文字)
   click <urlsub> <文字>       按文字点击
   fill <urlsub> <label> <值>  按 label/placeholder/aria 填输入框
   eval <urlsub> <js>          注入任意 JS(也可从 stdin)
   evalf <urlsub> <jsfile>     从文件读 JS 执行
-  screenshot [路径]           截图(v2.0 新增,CDP 带来的能力)
+  screenshot [路径]           截图
 
 ━━━ 读命令层(零副作用) ━━━
-  goto <区>                   导航到左栏任一区(chrome_as.AREAS)(支持中文别名)
+  goto <区>                   打开左栏任一区(支持中文别名)
   wait-text <文字> [超时]     轮询等文字出现
   dump [urlsub] [selector]    读主内容区文本
   list [urlsub]               粗读当前区列表
-  view <grid|list|table|card> 视图切换
-  filter <recent|mine|favorites|shared|all>
+  view <grid|list|table|card>  切换视图
+  filter <recent|mine|favorites|shared|all>  筛选列表
   search <词>                 区内搜索框
   sort [列名]                 列排序
-  page <first|prev|next|last|页码>
+  page <first|prev|next|last|页码>  翻页
   tab <名>                    区内标签切换
   open <资产名>               打开列表项
   open-menu <资产名>          打开行级菜单(只展开)
-  help / user-menu / toggle-nav / open-chat / chat-search / more-menu / dismiss-banner
+  help / user-menu / toggle-nav / open-chat / chat-search / more-menu / dismiss-banner  帮助(新版已无) / 用户菜单 / 收起或展开左栏 / 打开聊天面板 / 打开对话搜索 / 打开「更多」菜单 / 关掉顶部横幅
 
 ━━━ 任意区的列表(与桌面端同一份实现 area_engine.py) ━━━
   area <区> [--search 词] [--sort "<排序名>"]    列出条目(带开关 / 收藏状态)
@@ -45,7 +45,7 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
 
 ━━━ 网页版聊天与创建(web_chat.py) ━━━
   chat-new / chat-read / chat-stop             新对话 / 读当前对话 / 停止生成
-  chat-list / chat-open "<完整标题>"|<id> / chat-delete "<完整标题>" --confirm
+  chat-list / chat-open "<完整标题>"|<id> / chat-delete "<完整标题>"|<id> --confirm  列出对话和 id / 打开对话 / 删除对话(不可逆,删后回读)
   chat-send "<文本>" [--no-wait]               在当前网页对话里发送,等回复并打印
   chat-attach <文件>                           给下一条消息带上本地文件
   chat-export [路径] [--with-tools]            把当前对话写成 Markdown 文件
@@ -65,7 +65,9 @@ AppleScript。命令名与 stdout 格式与 v1.x 完全兼容——调用方（P
   approve-prompts --app <id>       在该 App 的编辑会话里点构建期授权框
   app-edit "<修改指令>" --app <id>  对话式改 App(草稿保护 / 版本号判据 / 反问检测;退 0·3·1)
   publish-app --app <id>           发布 App 到库
-  share-app <alias> --app <id>     共享 App(候选选中需人工)
+  share-app [<用户名|邮箱|群组>] --app <id> [--yes]   共享 App(查看者);不给名字 = 列出现在共享给了谁
+                                   ⚠️ 选中候选就立刻生效,所以不加 --yes 只列候选
+  unshare-app <名单里的名字> --app <id> --yes         撤掉某人 / 某群组的访问
   ⚠️ App 写命令一律 --app:多个 App 标签共存时按 id 精确定位,不再作用于「第一个标签」
 
 --json:chat-send / chat-read / chat-list / area 可加
@@ -997,30 +999,99 @@ def publish_app(app_id: str) -> None:
         _close(pw, b)
 
 
-def share_app(app_id: str, alias: str) -> None:
-    """⚠️ v1.x 结论:App 共享框的自动补全候选是自动化盲区(四种注入都不出候选)。
-    CDP 下可能已解决,但【待真机验证】——行为保持保守:只填 alias,选中/定权限/点共享交人工。
+SHARE_BOX = "[role=dialog] input[role=combobox]"
+# 名单里每个人 / 群组后面的角色按钮:「Change role for <名字>. Current role: 查看者」(中文界面下这句也是英文)
+JS_SHARED = r"""() => [...document.querySelectorAll('[role=dialog] button[aria-label^="Change role for "]')]
+  .map(b => { const m = /^Change role for (.+)\. Current role: (.+)$/.exec(b.getAttribute('aria-label')); return m && [m[1], m[2]] }).filter(Boolean)"""
+
+
+def pick_person(options: list[str], who: str) -> int | None:
+    """候选里恰好就是这个人 / 群组的那一条:某一行等于 who,或是「who@…」。没有或多于一条 ⇒ None。纯函数,有单测。"""
+    w = who.strip().lower()
+    hit = [i for i, o in enumerate(options)
+           if any(ln.strip().lower() == w or ("@" not in w and ln.strip().lower().startswith(w + "@")) for ln in o.split("\n"))]
+    return hit[0] if len(hit) == 1 else None
+
+
+def _open_share(pg) -> None:
+    r = _app_menu(pg, "共享")
+    if "CLICKED" not in r[:7]:
+        raise SystemExit(f"✗ 没打开共享框:{r}")
+    pg.locator(SHARE_BOX).first.wait_for(state="visible", timeout=15000)
+    pg.wait_for_timeout(2500)       # 名单比框晚到
+
+
+def _shut_share(pg) -> None:
+    pg.locator("[role=dialog]").get_by_role("button", name="取消", exact=True).first.click()
+
+
+def share_app(app_id: str, who: str | None, yes: bool, remove: bool = False) -> int:
+    """共享 App 给一个人 / 群组(查看者),撤掉,或列出现在共享给了谁。
+
+    🔴 在候选里点一下 = 立刻共享,没有第二步确认(真机 2026-12-25)。所以不加 --yes 只搜、只列,一条都不点。
     """
     pw, b, pg = _app_page(app_id)
     try:
-        r1 = _click_on(pg, "共享此应用程序")
-        if not r1.startswith("CLICKED"):
-            r1 = _app_menu(pg, "共享")
-        print(f"open-share: {r1}")
-        time.sleep(2)
-        if not pg.evaluate(
-            "()=>{const d=document.querySelector('[role=dialog]');"
-            "return !!(d&&d.querySelector('input'));}"
-        ):
-            print("中止:共享框未打开(或无输入框)")
-            return
-        _fill_by(pg, "e => e.closest('[role=dialog]') !== null", alias)
-        print("type-alias: pasted")
-        time.sleep(2)
-        print("⚠️ 已填入 alias 到 App 共享搜索框。【自动补全候选是自动化盲区】——")
-        print("   请在浏览器里手动:从候选点选此人 → 选权限(查看器/共同所有者)→ 再输下一个人 → 点'共享'。")
+        _open_share(pg)
+        now = dict(pg.evaluate(JS_SHARED))
+        if who is None:
+            print("\n".join(f"{n}\t{r}" for n, r in now.items()) or "(除了你自己,没有共享给别人)")
+            return 0
+        if remove:
+            return _unshare(pg, who, now, yes)
+        if who in now:
+            print(f"✓ 『{who}』已经在名单里:{now[who]}")
+            return 0
+        box = pg.locator(SHARE_BOX).first
+        box.click()
+        box.press_sequentially(who, delay=60)
+        opts, texts = None, []
+        for _ in range(16):
+            pg.wait_for_timeout(500)
+            lid = box.get_attribute("aria-controls")
+            opts = pg.locator(f"[id='{lid}'] [role=option]") if lid else None
+            texts = opts.evaluate_all("es => es.map(e => e.innerText.trim())") if opts else []
+            if texts:
+                break
+        k = pick_person(texts, who)
+        if k is None or not yes:
+            print(f"候选 {len(texts)} 个:" + " | ".join(" ".join(t.split()) for t in texts[:8]))
+            if k is None:
+                print(f"✗ 没有唯一一个恰好是『{who}』的,没有共享(写完整的用户名 / 邮箱 / 群组名)", file=sys.stderr)
+                return 2
+            print(f"⚠️ 会把 App 共享给:{' '.join(texts[k].split())}(查看者)。确认后加 --yes", file=sys.stderr)
+            return 2
+        opts.nth(k).click()
+        for _ in range(20):
+            pg.wait_for_timeout(500)
+            new = {n: r for n, r in pg.evaluate(JS_SHARED) if n not in now}
+            if new:
+                print("✓ 已共享给 " + ", ".join(f"{n}({r})" for n, r in new.items()) + ";撤掉:unshare-app")
+                return 0
+        print("✗ 点了候选,名单里没出现;到共享框里看一眼有没有生效", file=sys.stderr)
+        return 1
     finally:
+        _shut_share(pg)
         _close(pw, b)
+
+
+def _unshare(pg, who: str, now: dict, yes: bool) -> int:
+    if who not in now:
+        print(f"✗ 名单里没有『{who}』;现在有:{' | '.join(now) or '(只有你自己)'}", file=sys.stderr)
+        return 2
+    if not yes:
+        print(f"⚠️ 会撤掉『{who}』({now[who]})的访问权限,确认后加 --yes", file=sys.stderr)
+        return 2
+    pg.locator("[role=dialog]").get_by_role("button", name=f"Change role for {who}. Current role: {now[who]}", exact=True).click()
+    item = pg.get_by_role("option", name=re.compile("^(移除|Remove)$")).or_(pg.get_by_role("menuitem", name=re.compile("^(移除|Remove)$")))
+    item.first.click(timeout=6000)
+    for _ in range(20):
+        pg.wait_for_timeout(500)
+        if who not in dict(pg.evaluate(JS_SHARED)):
+            print(f"✓ 已撤掉『{who}』")
+            return 0
+    print(f"✗ 点了移除,『{who}』还在名单里", file=sys.stderr)
+    return 1
 
 
 # ───────────────────────── dispatch ─────────────────────────
@@ -1166,7 +1237,9 @@ def main() -> None:
     elif c == "publish-app":
         publish_app(need_app(a))
     elif c == "share-app":
-        share_app(need_app(a), a[0])
+        sys.exit(share_app(need_app(a), None if a[0].startswith("--") else a[0], "--yes" in a))
+    elif c == "unshare-app":
+        sys.exit(share_app(need_app(a), a[0], "--yes" in a, remove=True))
     else:
         print(f"未知命令: {c}\n{__doc__}", file=sys.stderr)
         sys.exit(1)

@@ -11,13 +11,15 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-337%20(328%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-58%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.3.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-360%20(351%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-68%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.4.0-232F3E.svg)](./CHANGELOG.md)
 
 [English](./README.md) · **简体中文**
 
 **▶ [13 页演示稿](https://aws-samples.github.io/sample-quick-control/)**（GitHub Pages，← → 翻页，S 键看讲稿） —— 怎么控制、怎么搬门户、怎么证明它能用、怎么上手
+
+**▶ [命令手册](https://aws-samples.github.io/sample-quick-control/commands/zh.html)**（[English](https://aws-samples.github.io/sample-quick-control/commands/)） —— 155 条命令可搜索，写明哪些只读、哪些要确认，附架构图与流程图
 
 凡 Amazon Quick 界面能点的，都能程序化自动化：发消息 / 收回复 / 生成看板 / 建 App / 建 Flow / 深度研究 / 管理 Spaces —— 还能把整个本地 HTML 门户逐板块搬进 Space 与已发布的 App，每一步都以 Quick 自己维护的状态为判据。
 
@@ -70,15 +72,19 @@
 
 ## ✨ 能干什么
 
-- ✅ **命令覆盖度:桌面端 80/84 · 网页 54/55** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
-- 🖥️ **桌面端 84 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
+- ✅ **命令覆盖度:桌面端 87/87 · 网页 54/56** 在真机上验过(pass 或「新版无入口、按约定退 4」),逐条日期与 Quick 版本见 [docs/coverage.md](docs/coverage.md)
+- 🖥️ **桌面端 87 个命令**：对话 / 历史 / 附件 / 模型与思考强度 / Feed / Routines / Customize / Mission control / 设置与个性化 / 消息操作 —— 按 2026-12 改版后的新界面复验；旧命令名自动映射，每条 `set-*` 命令改完都回读确认，入口已不存在的命令退 **4**，不猜着点
 - 🧭 **任意区通用命令**：`area` / `area-menu` / `area-do` / `area-toggle` / `favorite` / `rename`，桌面 12 个区与网页版共用一份实现；只认完整名字，会改动或对外的菜单项（含 Quick 以后新增的）都要 `--yes`
 - 💬 **网页版也能聊天和创建**：`chat-send` 发消息等回复；`create agent|skill|flow|routine|analysis|research "<一句话>"` 直接建
 - 🧵 **对话细节**：线程追问、改问重跑、上下文用量与压缩、回顾、来源、斜杠命令、待批准清单（只列不点）；`ask` / `read` 加 `--json` 给程序用
 - 📊 **控制面板与数据集**：网页版读报表文字、存 PDF、列数据集的列；`quick_api.py` 把仪表板定义拉成 JSON，看差异、推回去、按版本回滚（要自己的 AWS 账号）
+- 🚦 **一次问清所有对话的状态**：`status-all` 用 JSON 给出等你 / 在写 / 排队 / 未读 / 空闲，给看板或硬件控制器用；配套 `open-chat --next | --prev`、`focus`
 - 🔒 **不会互相踩**：每个端口同一时刻只跑一条命令；失败自动留截图和控件清单；单条命令有总时限
 - 🗺️ **界面功能清单**：桌面端与网页版每个按钮、开关、菜单项都登记为「有命令」或「不做 + 原因」，Quick 以后多出来的会被点名 → [docs/ui-inventory.md](docs/ui-inventory.md)
 - 🔑 **连接器一条命令登录**：`connect "<名称>"` 把授权页开到你已登录的 Chrome，等到 Quick 显示已连接；真机两个连接器各约 23s
+- 🔁 **例程从建到跑**：`create-routine` 建每天跑的例程，`run-routine --wait` 立即跑一次并等结果；`feed-done --undo` 撤销标记
+- 🤝 **App 共享看得清**：`share-app` 不给名字就列出已共享给谁，不加 `--yes` 只列候选；`unshare-app` 撤掉
+- 📄 **对话导出不弹窗**：`export` / `chat-export` 存成 Markdown，桌面端不再出现要手动点的「Save file」窗口
 - 🗣️ **自然语言触发**：Research 深度研究、一句话生成 App、Flows 定时任务、Chat agents
 - 🌐 **网页版 17 区**：信息流 / 例程 / Spaces / Dashboards / Research / Agents / Flows / Analyses / Topics / Stories / Scenarios… 导航、搜索、筛选、排序、分页、创建、删除
 - 🧱 **内容流水线**：HTML 门户 → Space → App，新版界面下真机全流程打通（建 App 49s · 追加 30–45s/板块 · Quick 用选择题反问时 20s 内识别并停下等人）
@@ -240,12 +246,13 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | 脚本 | 作用 |
 |---|---|
-| `quick_ctl.py` | 桌面端 CDP 控制，**77 个命令**，端口 `:9333`。`settings-show` / `feed-sources` 只读；`set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` 已是目标值不点，否则改完回读。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
-| `chrome_as.py` | 网页版 CDP 控制，**55 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
+| `quick_ctl.py` | 桌面端 CDP 控制，**87 个命令**，端口 `:9333`。`settings-show` / `feed-sources` 只读；`set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` 已是目标值不点，否则改完回读。点击走 `_click()`：检测到卡住的对话框遮罩就退 DOM click 并在 stderr 留痕；入口已不存在的命令退 **4** |
+| `chrome_as.py` | 网页版 CDP 控制，**56 个命令**（导航 / 感知 / 点击 / 填表 / 读列表 / 截图 / Space / App），端口 `:9445`。App 写命令须 `--app <uuid>`（`fullmatch` 校验） |
 | `web_urls.py` | 网页版 URL 约定的**唯一来源**（`QUICK_WEB_REGION` / `QUICK_WEB_ACCOUNT` / `QUICK_WEB_BASE`） |
 | `web_ensure.py` | 网页通道启动与自愈：`ensure` / `status` / `login` / `doctor` / `restart` |
 | `pipeline_doctor.py` | 网页通道 + 内容流水线只读体检；单会话，JSON + 退出码 |
 | `area_engine.py` / `chat_dom.py` / `cli_guard.py` | 两条界面通道共用：任意区引擎 / 读对话与导出 / 端口锁、时限、失败留现场 |
+| `quick_watch.py` | 所有对话的状态（`status-all`）、前后切换对话、例程、Feed 卡片完成与撤销 |
 | `quick_more.py` / `quick_chat.py` / `web_chat.py` / `web_bi.py` | 桌面零散动作（设置、待办、建空间、只填不发的回信草稿）/ 对话细节 / 网页聊天与一句话创建 / 控制面板与数据集（只读） |
 | `quick_api.py` | 官方 API：拉取、差异、推送、发布与回滚、刷新、快照、删除；不带 `--yes` 只演练，写前备份，别人在你拉取后改过就拒绝 |
 | `../tools/ui_inventory.py` | 界面功能清单：`scan` 真机扫控件并点名没登记的；`--check` 不碰真机 |
@@ -253,7 +260,8 @@ ls -la ~/.claude/skills/amazon-quick-control
 | `app_editor.py` | **共享原语库** —— 所有判据的唯一实现：版本号、会话面板展开、选择题反问检测、编辑会话标签认领、`elementFromPoint` 可点判据、确认按钮精确匹配、读已发布页 |
 | `app_fill.py` | `seed`（逐板块追加）/ `topup`（补空壳、报重复）/ `replace`（门户改了同步进 App） |
 | `app_feed_parts.py` | `split`（按 `<h3>` 切超长板块，纯函数）/ `check`（校验 `_ORDER.json`）/ `feed`（正文分段 + 每张图一条） |
-| `app_diff.py` | 已发布 App 与本地原文逐条核对：缺 / 改 / 重 / 多各列清单；只读，有差异退 1，读不到退 3 |
+| `app_preflight.py` | 灌之前先读编辑器草稿：把本地板块对应到 App 里的真实 id，会产生重复就一条不发 |
+| `app_diff.py` | App（加 `--draft` 核对还没发布的草稿）与本地原文逐条核对：缺 / 改 / 重 / 多各列清单；只读，有差异退 1，读不到退 3 |
 | `app_feed_svgs.py` | SVG 逐张喂进 App；位置规则「追加而非替换 / 已存在则不动」 |
 | `space_upload.py`、`space_delete_files.py` | 逐个上传 Space 文件 + 300s 轮询列表（~1MB 文件 >120s 才出现）/ 按文件名删除 |
 | `verify_app_visual.py` | 密集逐屏截图 + 底板色像素判据 |
@@ -270,7 +278,9 @@ make mutate                # 变异验证：每条登记的变异都必须让对
 make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 ```
 
-四层，共 **337 项**（328 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
+直接跑 `pytest` 不碰真机；要跑真机层加 `-m realmachine`（别和其他命令同时跑）。
+
+四层，共 **360 项**（351 无真机 + 9 真机）；通道未就绪的真机测试自动 skip。
 
 - **单元**（`test_unit.py`、`test_web_ensure.py`）：17 区别名、视图 / 筛选 / 分页映射、`web_urls` 单一来源、桌面端新旧导航名映射与「没入口不猜」、`--app` UUID 校验、CDP 只连回环、`status` JSON 契约、未登录判据及其覆盖
 - **区域与清单**（`test_areas.py`）：会改动的菜单项要 `--yes`、行整名匹配、「还在加载」报错而不是当空表、清单不留条目名
@@ -279,9 +289,10 @@ make doctor APP=<app_id>   # 网页通道 + 内容流水线只读真机体检
 - **登录与接入**（`test_connect.py`）：Chrome 配置不静默切换、只收 `https`、连接器与对话整名匹配、接入不改深浅色
 - **E2E**（`test_e2e.py`）：桌面端 `status` / 端口 / `read`，网页版 `status` / 已登录 / `goto`+`list` / 截图 / 软失败 / `delete-space` 缺 `--confirm` 退 2 —— **全部只读，不建资产**
 - **内容流水线判据**（`test_pipeline.py`）：版本号只认单个按钮（含 `(已发布)` 后缀）、确认按钮精确匹配、空壳与重复判定、Space 上传文件名比对、按 `<h3>` 切分不切断表格、只认**新出现且未作答**的选择题、编辑会话标签认领、小 App 已发布页可读
-- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、55 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
+- **灌前体检与对话状态**（`test_app_preflight.py`、`test_watch.py`）：会重复就一条不发、同名对话必须给 id、空白页不当内容读走
+- **回归**（`test_regression.py`、`test_mutate_runner.py`）：全部脚本按 `requires-python` 最低版本解析、56 个网页命令逐个契约护栏（AST 检查）、`--confirm` 真把关、`SKILL.md` 字节预算、CI 词表对工作树的本地扫描 —— 以及变异执行器自身的测试
 
-**变异测试**：`tests/mutations.ini` 58 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
+**变异测试**：`tests/mutations.ini` 68 条变异，每条都是代码退回一次真机上真实出现过的缺陷。仓库自带的 `tools/mutate.py`（约 150 行）逐条打入、只跑对应的 `expect` 测试、要求它变红；`expect` 收集不到或基线本来就红时拒绝运行，超时只算「没证明」不算变红，源码逐字节还原 —— 四种会让变异测试假绿的方式，各有一条测试守着。
 
 > 真机测试靠 `tests/conftest.py` 探通道决定 skip。**关键**：探测必须**验发现层真响应**（`/json/version`），而不是只看端口在 LISTEN。登录判据与 `web_ensure.unauth_markers()` **同源**，不另抄一份。
 
@@ -291,14 +302,14 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 
 | 步骤 | 命令要点 | 期望 |
 |---|---|---|
-| 无真机层 | `-m "not realmachine"` | **328 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
+| 无真机层 | `-m "not realmachine"` | **351 passed / 0 skipped** —— 出现 skip 即说明护栏被静默 |
 | 真机层 | `-m realmachine` | **9 skipped / exit 0** —— 这一步本身就是对 conftest skip 逻辑的回归测试 |
 | 变异测试 | `tools/mutate.py tests/mutations.ini`（2 片） | **每条都变红** —— 有一条存活即说明某个判据失活 |
 
 - workflow 里写死 `QUICK_CDP_PORT=59333` / `QUICK_WEB_CDP_PORT=59445`（不存在的端口），防止 runner 上偶然有服务占用 9333/9445 把真机测试"唤醒"后失败。
-- 另有两个 lint 作业：`ruff check .`（版本钉在 `ruff>=0.12,<0.13`，与 `pyproject.toml` 同源，避免规则漂移）与 `ruff --isolated --target-version py310 --select E9` 语法门（`--isolated` 绕过 pyproject 的 ignore，保证有人调 ignore 列表也绕不过）。
+- 另有两个 lint 作业：`ruff check .`（版本钉在 `ruff>=0.12,<0.18`，与 `pyproject.toml` 同源，避免规则漂移）与 `ruff --isolated --target-version py310 --select E9` 语法门（`--isolated` 绕过 pyproject 的 ignore，保证有人调 ignore 列表也绕不过）。
 - pytest matrix 测 **3.10 与 3.13**：3.10 是 `requires-python` 声明的最低版本，f-string 反斜杠一类不兼容**只在 3.10 才暴露**。
-- ⚠️ pytest 步骤必须带 `--with 'ruff>=0.12,<0.13'` —— `test_min_python_syntax_gate` 用 `shutil.which("ruff")` 做 skipif，PATH 上没 ruff 时它会**静默跳过**，CI 就变成假绿。
+- ⚠️ pytest 步骤必须带 `--with 'ruff>=0.12,<0.18'` —— `test_min_python_syntax_gate` 用 `shutil.which("ruff")` 做 skipif，PATH 上没 ruff 时它会**静默跳过**，CI 就变成假绿。
 - 另有 hygiene 作业：凭证形状字符串扫描 + `pyproject.toml` 版本与 `CHANGELOG.md` 顶部版本一致性。
 
 ---
@@ -306,7 +317,7 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 ## ⚠️ 踩坑录（血泪固化）
 
 <details>
-<summary><b>展开 15 条实战踩坑</b></summary>
+<summary><b>展开 18 条实战踩坑</b></summary>
 
 1. **调试端口只在启动时开**：运行中的 Chrome / Electron 无法热加调试端口，必须带 `--remote-debugging-port` 重启。桌面端由 `quick_ctl.py ensure` 处理；网页端用持久 profile + `--remote-debugging-port=9445` 起。
 2. **端口 LISTEN ≠ 是 DevTools**：本机某端口有服务在听，不等于它是 DevTools 端点。曾把「进程没带调试参数 + 端口被无关服务占用」误读成「企业策略封锁了 DevTools」，据此把整条网页通道锁在一个绕远的方案上近一个版本周期。**正确排查顺序：先确认目标进程的启动参数，再谈外部封锁**；判据用 `GET /json/version` 是否返回浏览器信息，不用 `lsof`。
@@ -323,6 +334,9 @@ runner 上既没有 Quick 桌面端也没有 CDP Chrome，所以 pytest **拆成
 13. **可访问名会带徽标**：有未读时左栏按钮叫 `Feed 1 1 unread`，精确匹配 `Feed` 会等满 30s 超时。匹配「名字 + 可选徽标」，并把查找限定在左栏 `<nav>` 里 —— 信息流卡片上也有叫 `Chat` 的按钮。
 14. **Playwright 接入会改深浅色**：`connect_over_cdp` 默认强制浅色，断开再还原，深色的 Quick 每条命令闪白一次（3 次接入变色 6 次）。桌面端一律 `no_defaults=True`，变色 0 次。
 15. **桌面端请求不一定经过网络层**：1.2.5120 起走 Electron IPC，`page.route` 与响应事件都看不见。要截返回值，在页面里包 `Response.prototype.json`，两种传输都经过它。
+16. **桌面端的下载由主进程弹「Save file」窗口**，自动化关不掉，页面里也拦不住。导出在 `URL.createObjectURL` 里截下内容再抛 `AbortError`，下载就不会发起；Quick 随后误报的「下载失败」一并关掉。
+17. **桌面端页面不要 `reload()`**：会报 `ERR_FILE_NOT_FOUND` 并停止渲染，只能重启 Quick，而重启可能要重新登录。
+18. **侧栏只渲染看得见的几行**：56 个对话直接读只有 19 个，要从头滚到尾收齐，「标题唯一」才算数。
 
 **早期 AppleScript 实现的历史约束 —— 迁到 CDP 后已消除**（保留备查）：
 

@@ -170,6 +170,7 @@ def scan() -> dict[str, str]:
     """真机逐区扫。返回 {控件: 首次出现的区}。"""
     import area_engine as ae
     import quick_ctl as q
+    from chat_dom import CHAT_ROW
     found: dict[str, str] = {}
     pw, b, pg = q._page()
 
@@ -193,7 +194,7 @@ def scan() -> dict[str, str]:
         take("chat")
         hist = q._history(pg)
         if hist:
-            row = pg.locator(q.HISTORY_ITEM).first
+            row = pg.locator(CHAT_ROW).first
             row.hover()
             row.get_by_role("button", name="More", exact=True).click()
             pg.wait_for_timeout(700)

@@ -190,6 +190,14 @@ def _search_box(pg):
     return None
 
 
+def clear_search(pg) -> None:
+    """清掉搜索框里残留的词。上一条命令(或人)留下的词会把列表过滤空,看起来像「没有条目」(真机 2026-12-25:例程区)。"""
+    box = _search_box(pg)
+    if box is not None and box.input_value():
+        box.fill("")
+        pg.wait_for_timeout(1200)
+
+
 def search(pg, q: str) -> None:
     for _ in range(25):   # 搜索框随页面晚到
         box = _search_box(pg)
@@ -204,6 +212,7 @@ def search(pg, q: str) -> None:
 
 def locate(pg, name: str) -> int:
     """整名找一行。当前页没有 ⇒ 用区内搜索框找(列表是分页的,一页 10–25 行)。"""
+    clear_search(pg)
     rs = settled_rows(pg)
     i, why = pick_row(rs, name)
     if i is None and "同名" not in why and _search_box(pg) is not None:
@@ -322,6 +331,7 @@ def _flag(r: dict) -> str:
 
 
 def cmd_list(pg, q=None, sort=None, as_json: bool = False) -> None:
+    clear_search(pg)
     old = _sort(pg, sort) if sort else None
     try:
         if q:

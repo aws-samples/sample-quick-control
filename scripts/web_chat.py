@@ -15,7 +15,7 @@ import sys
 import time
 
 import area_engine as ae
-from chat_dom import CHAT_ROW, CONV_ID, JS_CHATS, JS_MSGS, as_turns, export_markdown, reply_to, switch_chat
+from chat_dom import CONV_ID, JS_CHATS, JS_MSGS, as_turns, chat_row, chats, export_markdown, reply_to, switch_chat
 from cli_guard import EXIT_RETRY
 from web_urls import WEB_BASE
 
@@ -45,6 +45,24 @@ def _die(msg: str, code: int = 1):
 
 def _text(pg) -> str:
     return "\n".join(x for x in (pg.evaluate(JS_CHAT) or "").split("\n") if x.strip())
+
+
+def _squash(t: str) -> str:
+    return re.sub(r"\s+", "", t)
+
+
+def wait_messages(pg, tries: int = 50) -> None:
+    """读 / 导出之前等消息画出来。冷加载时 chat-open 报了成功,页面还会短暂退回空白欢迎页,
+    紧接着的 chat-read 读到 40 个字的欢迎页、照样退 0(真机 2026-12-25)。
+    地址里没有对话 id 就是新对话,本来就没有消息,只等 2 秒。"""
+    for i in range(tries):
+        msgs = [m["text"] for m in pg.evaluate(JS_MSGS) if m["text"]]
+        if msgs and _squash(msgs[-1])[:40] in _squash(_text(pg)):      # 消息已在页面里、而屏幕上还是欢迎页的瞬间也有(真机打点抓到)
+            return
+        if i >= 6 and "conversationId=" not in pg.url:
+            return
+        pg.wait_for_timeout(300)
+    _die("对话已打开,15 秒内没有出现消息;稍后再试", 5)
 
 
 def wait_idle(pg, timeout: float = 300) -> list[dict]:
@@ -217,32 +235,31 @@ def _research(pg, goal: str) -> None:
     _die("点了「开始研究」,60s 内没有离开填写页")
 
 
-HISTORY = CHAT_ROW
-JS_TITLES = f"""() => [...document.querySelectorAll('{HISTORY}')]
-  .map(e => (e.querySelector('.history-item-title') || e).innerText.trim())"""
-
-
-def titles(pg) -> list[str]:
-    """最近对话的标题。列表比输入框晚到,冷加载超过 14 秒(真机 2026-12-24:曾把「没到」报成「没有」)。"""
-    prev: list[str] = []
+def history(pg) -> list[dict]:
+    """全部最近对话。列表比输入框晚到,冷加载超过 14 秒(真机 2026-12-24:曾把「没到」报成「没有」)。"""
+    prev: list[dict] = []
     for _ in range(50):
-        now = pg.evaluate(JS_TITLES)
+        now = pg.evaluate(JS_CHATS)
         if now and now == prev:
-            return now
+            return chats(pg)
         prev = now
         pg.wait_for_timeout(700)
     return prev
 
 
-def _history_row(pg, title: str):
-    ts = titles(pg)
-    if ts.count(title) != 1:
-        _die(f"标题恰好是『{title}』的对话有 {ts.count(title)} 个(应为 1;先跑 chat-list)", 2)
-    return pg.locator(HISTORY).nth(ts.index(title))
+def pick_chat(rows: list[dict], kw: str) -> dict:
+    """按 id 或完整标题认一个对话;认不准就把同名的 id 列出来。Quick 自动起的名字常常重复,只有 id 分得开。"""
+    hit = [r for r in rows if r["id"] and kw == (r["id"] if CONV_ID.fullmatch(kw) else r["title"])]
+    if len(hit) != 1:
+        same = "".join(f"\n  {r['id']}  {r['title']}" for r in hit)
+        _die(f"『{kw}』对应的对话有 {len(hit)} 个(应为 1;读到 {len(rows)} 条)" + (f";改用 id 指定:{same}" if same else ";先跑 chat-list"), 2)
+    return hit[0]
 
 
-def delete_chat(pg, title: str) -> None:
-    row = _history_row(pg, title)
+def delete_chat(pg, kw: str) -> None:
+    r = pick_chat(history(pg), kw)
+    title = r["title"]
+    row = chat_row(pg, r["id"])
     row.hover()
     row.locator("[data-automation-id=chat-history-more]").click()
     pg.wait_for_timeout(900)
@@ -260,7 +277,10 @@ def delete_chat(pg, title: str) -> None:
     pg.locator("[role=dialog]:visible,[role=alertdialog]:visible").last.get_by_role("button", name=ok[0], exact=True).click()
     for _ in range(15):
         pg.wait_for_timeout(600)
-        if title not in pg.evaluate(JS_TITLES):
+        if r["id"] not in [c["id"] for c in chats(pg)]:      # 按 id 回读:同名的另一个还在,不等于没删掉
+            for p in pg.context.pages:       # 还停在这个对话上的其他标签已经没用了;不关会越攒越多(真机攒到 14 个)
+                if p is not pg and f"conversationId={r['id']}" in p.url:
+                    p.close()
             print(f"✓ 已删除『{title}』")
             return
     _die("点了确认,对话仍在列表里")
@@ -268,7 +288,7 @@ def delete_chat(pg, title: str) -> None:
 
 def _go_conversation(pg, cid: str):
     """换到指定对话:已有标签开着就用它,没有就在当前标签打开。开着多个标签时,「第一个标签」不一定是你要的对话。"""
-    if not re.fullmatch(r"[0-9a-f-]{36}", cid):
+    if not CONV_ID.fullmatch(cid):
         _die(f"对话 id 不对:{cid!r}(chat-send 会打印 conversation=…)", 2)
     for p in pg.context.pages:
         if conversation(p) == cid:
@@ -299,26 +319,24 @@ def dispatch(pg, c: str, a: list[str]) -> None:
         attach(pg, a[0])
     elif c == "chat-export":
         open_chat_page(pg)
+        wait_messages(pg)
         export(pg, next((x for x in a if not x.startswith("--")), None), "--with-tools" in a)
     elif c == "chat-read":
         open_chat_page(pg)
+        wait_messages(pg)
         print(json.dumps(as_turns(pg.evaluate(JS_MSGS)), ensure_ascii=False) if "--json" in a else _text(pg))
     elif c == "chat-list":
         open_chat_page(pg)
-        ts = titles(pg)
-        print(json.dumps(pg.evaluate(JS_CHATS), ensure_ascii=False) if "--json" in a else "\n".join(ts) or "(35 秒内没读到任何历史对话)")
+        rows = history(pg)
+        print(json.dumps([{"id": r["id"], "title": r["title"]} for r in rows], ensure_ascii=False) if "--json" in a
+              else "\n".join(r["title"] for r in rows) or "(35 秒内没读到任何历史对话)")
     elif c == "chat-open":
         open_chat_page(pg)
-        ts = titles(pg)
-        rows = pg.evaluate(JS_CHATS)
-        hit = [r for r in rows if r["id"] == a[0]] if CONV_ID.fullmatch(a[0]) else [r for r in rows if r["title"] == a[0]]
-        if len(hit) != 1 or not hit[0]["id"]:
-            same = "".join(f"\n  {r['id']}  {r['title']}" for r in hit)
-            _die(f"『{a[0]}』对应的对话有 {len(hit)} 个(应为 1;读到 {len(ts)} 条)" + (f";用 id 打开:{same}" if same else ";先跑 chat-list"), 2)
-        row = pg.locator(f"[data-conv-id='{hit[0]['id']}']").first
-        if not switch_chat(pg, hit[0]["id"], lambda: row.evaluate("e => e.click()")):
-            _die(f"点了『{hit[0]['title']}』,20 秒内没等到它的内容", 5)
-        print(f"✓ 打开『{hit[0]['title']}』 conversation={hit[0]['id']}")
+        r = pick_chat(history(pg), a[0])
+        row = chat_row(pg, r["id"])
+        if not switch_chat(pg, r["id"], lambda: row.evaluate("e => e.click()")):
+            _die(f"点了『{r['title']}』,20 秒内没等到它的内容", 5)
+        print(f"✓ 打开『{r['title']}』 conversation={r['id']}")
     elif c == "chat-delete":
         if "--confirm" not in a:
             _die("删除对话不可恢复,需加 --confirm", 2)

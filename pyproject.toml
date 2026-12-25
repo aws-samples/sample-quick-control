@@ -1,6 +1,6 @@
 [project]
 name = "sample-quick-control"
-version = "3.3.0"
+version = "3.4.0"
 description = "程序化控制本机 macOS 上的 Amazon Quick 桌面端与网页版 —— 双目标·单协议（CDP :9333 / :9445），含 HTML 门户 → Space → App 的内容流水线"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,7 +13,7 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8.0"]
 # ruff 钉大版本:避免升级引入新规则把 CI 变红,也让本机与 CI 一致
-lint = ["ruff>=0.12,<0.13"]
+lint = ["ruff>=0.12,<0.18"]
 
 [tool.ruff]
 # 与 requires-python 保持一致:ruff 按此版本做语法校验,
@@ -23,7 +23,9 @@ line-length = 200          # 仅文档化本项目的长行风格;E501 未启用
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]
-# 默认 select = ["E4","E7","E9","F"]:保留 E9(语法/IO 错) 与 F(pyflakes)
+# 规则集写死,不跟 ruff 的默认走:0.17 把默认集扩大了,同一份代码从 0 条变 219 条(2026-12-25)。
+select = ["E4", "E7", "E9", "F"]
+# 保留 E9(语法/IO 错) 与 F(pyflakes)
 # 这两类真能抓 bug 的规则。下面 ignore 的是本项目刻意采用的紧凑单行风格,
 # 重排会产生 300+ 行无关 diff、破坏 git blame,收益为零。
 ignore = [
@@ -45,7 +47,8 @@ testpaths = ["tests"]
 markers = [
     "realmachine: 需要 Amazon Quick 真机在跑(CDP:9333)才能执行,否则 skip",
 ]
-addopts = "-ra -q"
+# 裸 pytest 不碰真机:它会切走正在用的窗口,跑覆盖时撞上过(2026-12-25)。要跑真机:`-m realmachine`
+addopts = "-ra -q -m 'not realmachine'"
 
 [tool.uv]
 package = false

@@ -5,62 +5,110 @@
  "title": "连接器登录：授权页开到有登录态的 Chrome",
  "subtitle": "截下 Quick 的授权链接，不让系统随便挑一个 Chrome 窗口",
  "footer": "完成与否只看 Quick 面板，不看浏览器页面 · 不读 cookie 与密码 · 链接里的一次性参数不打印",
+ "groups": [
+  {
+   "id": "local",
+   "label": "本机脚本",
+   "kind": "aws-server"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick 桌面端",
+   "kind": "aws-cloud"
+  },
+  {
+   "id": "chrome",
+   "label": "日常 Chrome",
+   "kind": "aws-generic"
+  }
+ ],
  "nodes": [
   {
    "id": "cmd",
    "label": "connect <名称>",
-   "icon": "glyph:terminal",
-   "sub": "只认完整名字"
+   "sub": "只认完整名字",
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 0
   },
   {
    "id": "known",
    "label": "已登录？",
+   "shape": "diamond",
    "icon": "glyph:decision",
-   "shape": "diamond"
-  },
-  {
-   "id": "link",
-   "label": "点 Sign in，截链接",
-   "icon": "glyph:audit",
-   "sub": "Response.json() 这一层"
-  },
-  {
-   "id": "open",
-   "label": "日常 Chrome 打开",
-   "icon": "glyph:browser",
-   "sub": "auth_browser.py"
-  },
-  {
-   "id": "poll",
-   "label": "连续两次已连接？",
-   "icon": "glyph:decision",
-   "shape": "diamond"
-  },
-  {
-   "id": "done",
-   "label": "登录完成",
-   "icon": "glyph:shield",
-   "sub": "退 0"
-  },
-  {
-   "id": "stop",
-   "label": "停下 · 等人处理",
-   "icon": "glyph:user",
-   "sub": "超时退 3",
-   "pulse": true
+   "group": "local",
+   "layer": 1
   },
   {
    "id": "skip",
    "label": "不用授权",
-   "icon": "glyph:action",
-   "sub": "退 0"
+   "sub": "退 0",
+   "icon": "res:shield",
+   "group": "local",
+   "layer": 2
+  },
+  {
+   "id": "sign",
+   "label": "点 Sign in",
+   "sub": "连接器面板",
+   "icon": "cat:application-integration",
+   "group": "quick",
+   "layer": 2
+  },
+  {
+   "id": "link",
+   "label": "截下授权链接",
+   "sub": "只收 https",
+   "icon": "res:saml-token",
+   "group": "quick",
+   "layer": 3
+  },
+  {
+   "id": "open",
+   "label": "打开授权页",
+   "sub": "已有登录态",
+   "icon": "res:authenticated-user",
+   "group": "chrome",
+   "layer": 4
+  },
+  {
+   "id": "panel",
+   "label": "连接器面板",
+   "sub": "变为已连接",
+   "icon": "cat:security-identity",
+   "group": "quick",
+   "layer": 5
+  },
+  {
+   "id": "poll",
+   "label": "连上了？",
+   "shape": "diamond",
+   "icon": "glyph:decision",
+   "group": "local",
+   "layer": 6
+  },
+  {
+   "id": "done",
+   "label": "登录完成",
+   "sub": "退 0",
+   "icon": "res:ssl-padlock",
+   "group": "local",
+   "layer": 7
+  },
+  {
+   "id": "stop",
+   "label": "停下等人处理",
+   "sub": "点同意 · 退 3",
+   "icon": "res:user",
+   "group": "chrome",
+   "layer": 7
   }
  ],
  "edges": [
   {
    "from": "cmd",
    "to": "known",
-   "flow": "control"
+   "flow": "read"
   },
   {
    "from": "known",
@@ -70,19 +118,32 @@
   },
   {
    "from": "known",
-   "to": "link",
+   "to": "sign",
    "flow": "write",
    "label": "否"
   },
   {
+   "from": "sign",
+   "to": "link",
+   "flow": "read"
+  },
+  {
    "from": "link",
    "to": "open",
-   "flow": "write"
+   "flow": "write",
+   "label": "打开"
   },
   {
    "from": "open",
+   "to": "panel",
+   "flow": "event",
+   "label": "授权回调"
+  },
+  {
+   "from": "panel",
    "to": "poll",
-   "flow": "read"
+   "flow": "read",
+   "label": "读状态"
   },
   {
    "from": "poll",

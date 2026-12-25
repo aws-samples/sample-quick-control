@@ -78,13 +78,13 @@ make doctor APP=<app_id>       # 网页通道 + 流水线只读体检(Quick 改�
 
 | 组 | 命令 | 说明 |
 |---|---|---|
-| 连接 | `ensure` `status` `screenshot` `map` | map = dump 当前屏所有可点元素 |
+| 连接 | `ensure` `status` `status-all [--chats …]` `focus` `screenshot` `map` | 状态 = needs_input / thinking / queued / unread / idle;选择题只有打开着才看得到 |
 | 对话 | `send` `ask` `type` `clear-input` `read [--full]` `stop` `new-chat` `regenerate` `wait-done` | `type` 只输入不发(现场演示用) |
-| 历史 | `list-chats` `open-chat` `delete-chat <完整标题>\|--current --yes` `search-chats` `export [路径] [--with-tools]` | 删除只认完整标题、删后回读;`regenerate` = 编辑最后一条用户消息原样 Rerun |
+| 历史 | `list-chats` `open-chat <标题\|id>\|--next\|--prev` `delete-chat <完整标题\|id>\|--current --yes` `search-chats` `export [路径] [--with-tools]` | 同名用 id;例程对话没有 Delete;`regenerate` = 编辑最后一条用户消息原样 Rerun |
 | 模型 | `set-model <Fast\|Balanced\|Smart>` `set-effort <Low\|Medium\|High>` `set-mode "<agent 名>"` | 档位随模型变,不在场的退 2 并列出可选;`set-mode` 新版 = 切换输入框左上的 agent |
 | 上下文 | `attach <文件>` `add-folder` `add-space` `web-search-toggle` | Web search 是就地开关(回读勾选);Folder access / Spaces 点了弹对话框 |
 | 导航 | `nav <Chat\|Feed\|Library\|Customize\|Routines\|Apps\|Spaces\|Mission control>` `settings <Settings\|My context\|Capabilities\|My computer>` | 旧名自动映射(`NAV_ALIAS`);Settings / My context 在用户菜单,Capabilities = 「Manage data sources and connections」 |
-| 功能区 | `feed [--ask]` `feed-done` `agents [--search]` `run-agent <名> ["<要做的事>"]` `mission [--filter All\|Needs input]` `routines [--search]` `run-routine <名> --yes` `connectors [--search]` `artifacts` | Mission control 是开关面板(已开不再点);Schedules → `routines` |
+| 功能区 | `feed [--ask]` `feed-done <词> [--undo]` `agents [--search]` `run-agent <名> ["<要做的事>"]` `mission [--filter All\|Needs input]` `routines [--search]` `create-routine <名> <指令> [--at HH:MM] --yes` `run-routine <名> --yes [--wait]` `connectors [--search]` `artifacts` | 例程名要完整;删例程用 `area-do` |
 | 消息操作 | `msg-copy` `msg-react` `msg-reply "<文本>"` `msg-edit "<文本>"` | reply = 在线程里问并打印回答;edit = 改最后一条提问并重跑 |
 | 对话细节 | `context-usage` `compact --yes` `recap` `sources` `session-tabs` `slash` `approvals` | 用量 / 压缩 / 回顾 / 来源 / 打开的文件 / 斜杠命令(`send "/x"` 直接用)/ 待批准(**只列不点**) |
 | 登录连接器 | `connect "<完整名>" [超时秒]` | 截下授权链接,开到**日常 Chrome**(有登录态),等面板变成已连接;已登录直接退 0,超时退 3。换浏览器:`QUICK_AUTH_USER_DATA_DIR` / `QUICK_AUTH_PROFILE`;单独开链接:`auth_browser.py open <https>` |
@@ -123,14 +123,14 @@ $C help | user-menu | toggle-nav | open-chat | chat-search | more-menu | dismiss
 # 写(⚠️ 生产资产)
 $C create-space "<名>" | delete-space "<名>" --confirm | delete-app "<完整名字>" --confirm
 $C chat-attach <文件> | chat-send "<文本>" [--no-wait]   # 加 --conversation <id> 认准一个对话,多标签时不会发错
-$C chat-delete "<完整标题>" --confirm
+$C chat-delete "<标题>|id" --confirm
 $C create <agent|skill|flow|routine|analysis|research> "<描述>"   # 一句话创建;反问就 chat-send 接着答
 $C create-app "<描述>"                 # 新开标签走「创建」会话,打印 app_id=…(沙盒实测 49s)
-$C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-app --app <id> | share-app "<alias>" --app <id>
-                                      # App 写命令一律 --app:按 id 精确找编辑会话,不再作用于「第一个标签」
+$C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-app --app <id> | share-app ["<完整用户名|群组>"] / unshare-app --app <id> [--yes]
+                                      # 🔴 共享框里选中候选 = 立刻共享,没有第二步;不加 --yes 只列候选。不给名字 = 列出已共享给谁
 ```
 
-**playwright over CDP 四坑**:禁用 `b.new_page()`(报 `Browser context management is not supported`)→ 开新标签走 `PUT /json/new?<url>`,**用 `context.expect_page()` 接住新 page**(`app_editor.open_tab`)——按 URL 找回会撞重定向或命中同名旧标签,`time.sleep` 轮询 `pages` 则因阻塞事件循环永远等不到;复用 `b.contexts[0]` 里的 page;现代 JS 在 `evaluate` 里正常。
+**playwright over CDP 四坑**:禁用 `b.new_page()`(报 `Browser context management is not supported`)→ 开新标签走 `PUT /json/new?<url>`,**用 `context.expect_page()` 接住新 page**(`app_editor.open_tab`);不按 URL 找回,不用 `time.sleep` 轮询;复用 `b.contexts[0]` 里的 page;现代 JS 在 `evaluate` 里正常。
 
 **写操作要点**:
 - **删除确认的 i18n bug**:删空间弹窗提示键入 **Delete**,实际校验中文 **「删除」**。
@@ -153,30 +153,31 @@ $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-a
 
 **步骤**(每步的判据都在脚本里):
 
-1. **Space 上传素材**:`space_upload.py <space_id> <file>…` —— 一次一个、300s 轮询列表确认。替换同名文件先 `space_delete_files.py`。**SVG 不能传进 Space**。
-2. **建 App**:`chrome_as.py create-app "<强约束描述>"`(打印 `app_id=`)→ 必要时 `approve-prompts --app <id>`。描述太泛会被做成「markdown 阅读器」——明说「严格以 `<file>.html` 为唯一样板 1:1 复刻,不要自己设计布局」。
+1. **Space 上传素材**:`space_upload.py <space_id> <file>…`;一次一个。替换同名文件先 `space_delete_files.py`。**SVG 不能传进 Space**。
+2. **建 App**:`chrome_as.py create-app "<强约束描述>"`(打印 `app_id=`)→ 必要时 `approve-prompts --app <id>`。要明说「严格以 `<file>.html` 为唯一样板 1:1 复刻,不要自己设计布局」。
 3. **灌板块**:
    - 每板块 ≤24K:`app_fill.py <app_id> <sections_dir> seed`(`_ORDER.txt` + `<id>.html`)。
    - 有超长板块或图文分条:`app_feed_parts.py split` 按 `<h3>` 切 → 内容仓生成 `_ORDER.json` → `app_feed_parts.py check` → `feed`。
    - 图单独喂:`app_feed_svgs.py`(组装时插入的 SVG 不在 section 文件里,不单独喂就是 0/N)。
+   - 三个脚本发之前都先读**草稿**:本地 id 换成 App 里的真实 id,已有重复 / 会重复就一条不发(读不到草稿才用 `--no-preflight`)。
+   - 🔴 **先核对草稿再发布**:`app_diff.py <app_id> <原文> --draft`。
 4. **发布**:`publish-app --app <id>`(新版在会话面板「<App> 的操作」菜单里;点**对话框内**的「发布」)。
 5. **补空壳**:`app_fill.py … topup` 读**已发布** `/view/`、只重发 <600 字符的板块并报重复 id。**未发布就 topup 会把补好的当空壳重发。**
-6. **校验**:🔴 `app_diff.py <app_id> <原文.html|sections 目录> [--counts]` 逐条列缺 / 改 / 重(只读,15s);`make doctor APP=<id>`(只读);文本/结构读 `/view/`(`app_editor.read_view`,~12s);图形用 `verify_app_visual.py "/view/<App名>"`(数 `#111823` 像素占比)。交付门禁住在内容仓。
-7. **门户改了**:`app_fill.py … replace --map map.json`(App 会自行重命名 section id,先读 `/view/` 拿真实 id)。
+6. **校验**:🔴 `app_diff.py <app_id> <原文.html|sections 目录> [--counts]` 逐条列缺 / 改 / 重(只读,15s);`make doctor APP=<id>`(只读);文本/结构读 `/view/`(`app_editor.read_view`,~12s);图形用 `verify_app_visual.py "/view/<App名>"`(数 `#111823` 像素占比)。
+7. **门户改了**:`app_fill.py … replace`(按草稿内容自动对应 id;对不上时给 `--map`)。
 
 **灌入的硬事实**:
-- 🔴 **编辑 App 是主聊天里的会话**(2026-12 起):`/edit` 点「编辑」后同一标签跳到 `/start/chat?conversationId=…`,`find_editor` 按 DOM 里的 app_id 认领;「版本 N」、发布、共享都在右侧**会话面板**,关着就读不到(`read_base_version` 会展开它)。
+- 🔴 **编辑 App 是主聊天里的会话**(2026-12 起):`/edit` 点「编辑」后同一标签跳到 `/start/chat?conversationId=…`,`find_editor` 按 DOM 里的 app_id 认领;「版本 N」、发布、共享都在右侧**会话面板**。🔴 每张预览卡对应一个旧版本,只能点最后一张(`read_base_version`)。
 - 🔴 **Quick 会用选择题反问**(版本号不涨):`wait_settled` 看到发送后新出现的未答题 10s 就中止并打印题干与选项,不替人选。
 - 🔴 **不要 `bring_to_front` 编辑器**:Chrome 抢到前台,用户此刻的键入会落进 Quick 输入框(真机 2 次)。只有 `read_view` 和 `composer` 的最后一招才切。有草稿时 `send_change` 中止(`QUICK_CLEAR_DRAFT=1` 放行);60s 内读不到基准版本号不发。
 - **单条消息上限 ~24–30K 字符**:最大成功 23,755;32,515 连 900s 都不涨版本号。切分按 `<h3>` 边界,**绝不按字符硬切**(会切断表格)。
 - **追加 100% 可靠,改外壳不可靠**:61 条板块 + 6 条横幅一次成功;而 18 条改 H1/左栏/旧版本号的精确指令,版本号涨了、页面一字未变 ⇒ 版本号 / 标题放进**追加的横幅 section**。
-- **「有则整块替换」会退化成追加** → 重复板块(实测 App 35 个 vs 本地 31 个)。replace 后必须查 dupIds。
 - **工具栏异常态**:版本/发布/共享三按钮同时消失 → `reload` + 等 26s 自愈,已落地内容不丢(`wait_settled` 已内置)。
 - 指令必须写「逐字、严禁摘要、表格保持 `<table>`、**限定语原样保留**」——限定语(待核实/旧口径/⚠️)丢了就是把存疑值说成实测值。
 
-**读已发布 `/view/` 的四个坑**(`app_editor.read_view` 已固化):① 标签必须在前台(iframe 惰性挂载);② **先回应用列表页再进 `/apps/<id>/view`**(标签停在 `/view/<slug>` 时直接 goto 原地不动);③ 正文可能在 srcdoc frame,**也可能在顶层文档**——遍历全部 scope,不预设 `frames[2]`;④ frame 可能 +50s 才挂载,轮询而非固定等。**找文本用 frame 求值,找图形用像素,不要用滚动截图找板块、不要用 PNG 体积粗筛。**
+**读已发布 `/view/` 的四个坑**(`app_editor.read_view` 已固化):① 标签必须在前台(iframe 惰性挂载);② **先回应用列表页再进 `/apps/<id>/view`**(标签停在 `/view/<slug>` 时直接 goto 原地不动);③ 正文可能在 srcdoc frame,**也可能在顶层文档**,遍历全部 scope;④ frame 可能 +50s 才挂载,轮询而非固定等。**找文本用 frame 求值,找图形用像素。**
 
-**SVG 要求**(Quick 能在 App 内**原生生成**动效 SVG——给足绘制规范 `.md` 放进 Space 即可,实测 4/4):必须写 `xmlns` + `viewBox`;底板色**写死 `#111823`**(用页面同色会融进背景,且是像素判据);不要让 App 替你诊断渲染问题,判定权在客观测量。
+**SVG 要求**(Quick 能在 App 内**原生生成**动效 SVG——给足绘制规范 `.md` 放进 Space 即可,实测 4/4):写 `xmlns` + `viewBox`;底板色固定 `#111823`(像素判据)。
 
 ## App / Space / Agent 的其余写操作
 
@@ -184,7 +185,7 @@ $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-a
 
 | 要做的事 | 那里有什么 |
 |---|---|
-| 把 App 共享给人 / 账户级开放 | 候选项在哪个节点、等多久;开放前先问用户 |
+| App 账户级开放 | 开放前先问用户 |
 | Space / App / Agent 能共享给谁 | 角色与「组 / 账户级 / 改创建者」能力矩阵 |
 | 删 Space 文件 | 行菜单路径与确认按钮(i18n) |
 | 改 Chat agent 指令 | 富文本框的写法;改已发布 agent 的「更新预览 → 复核 → 启动」顺序 |
@@ -198,12 +199,12 @@ $C approve-prompts --app <id> | app-edit "<修改指令>" --app <id> | publish-a
 | `web_ensure.py` | 网页版 CDP Chrome 就绪层(ensure/status/doctor/login/restart) |
 | `chrome_as.py` | 网页版导航/读/建删空间/建发布共享 App |
 | `area_engine.py` `chat_dom.py` `cli_guard.py` | 两通道共用:任意区引擎 / 读对话与导出 / 端口锁、时限、出错存现场 |
-| `quick_more.py` `quick_chat.py` `web_chat.py` `web_bi.py` | 桌面零散动作 / 对话细节 / 网页聊天与创建 / 控制面板与数据集 |
+| `quick_more.py` `quick_chat.py` `quick_watch.py` `web_chat.py` `web_bi.py` | 桌面零散动作 / 对话细节 / 状态与例程 / 网页聊天与创建 / 控制面板与数据集 |
 | `quick_api.py` | 官方 API 通道 |
 | `app_editor.py` | **App 编辑器共享原语**(版本号判据、可点判据、自动确认、等落地、读已发布页)——灌内容类脚本的唯一实现 |
 | `app_fill.py` | 板块灌进 App:`seed` / `topup` / `replace`;未全部确认时退出码 3 |
 | `app_feed_parts.py` | `split`(按 h3 切超长板块)/ `check`(校验 `_ORDER.json`)/ `feed`(图文分条灌) |
-| `app_feed_svgs.py` | SVG 逐张喂进 App |
+| `app_feed_svgs.py` `app_preflight.py` | SVG 逐张喂进 App / 灌之前的草稿体检 |
 | `space_upload.py` / `space_delete_files.py` | Space 知识库文件增删 |
 | `verify_app_visual.py` | 逐屏截图 + `#111823` 像素判据 |
 | `verify_all.py` | 桌面端全能力自检 |

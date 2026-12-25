@@ -99,14 +99,20 @@ _JS_OPEN_SESSION_PANEL = """() => {
   const c = [...document.querySelectorAll('button,[role=button],a,div')]
     .filter(e => ((e.getAttribute('aria-label') || '') + (e.innerText || '')).includes('在会话标签页中打开')
                  && e.getBoundingClientRect().width > 0)
-    .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
-  if (c.length) { (c[0].closest('button,[role=button],a') || c[0]).click(); return '「在会话标签页中打开」卡片'; }  // c[0] = 最内层
+    .filter((e, _, all) => !all.some(x => x !== e && e.contains(x)));      // 只留最内层
+  // 每张卡对应它那一次改动的版本 ⇒ 必须点最后一张。曾按元素大小排序后取第一个,点到的是最早那张:
+  // 实际版本 17,面板显示 14 / 10 —— 基准偏低会提前判「落地」,草稿也会读成旧版(真机 2026-12-25)
+  if (c.length) { const e = c[c.length - 1]; (e.closest('button,[role=button],a') || e).click(); return '最后一张「在会话标签页中打开」卡片'; }
   // ② 新开的会话还没有卡片 ⇒ 顶栏「会话选项卡」。⚠️ 它是开关,data-state 是 tooltip 的状态不是面板的 ——
   //    调用方只在「读不到版本号」(面板确实关着)时调用一次,不重复点
   const t = [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || '') === '会话选项卡');
   if (t) { t.click(); return '顶栏「会话选项卡」'; }
   return null;
 }"""
+
+# 发布之后,面板里那个标签变成「已发布」视图,没有版本号,点卡片也只是切回它 ⇒ 先关掉它再点(真机 2026-12-25)
+_JS_CLOSE_PANEL_TABS = r"""() => { const b = [...document.querySelectorAll('button')].filter(e => e.getBoundingClientRect().width > 0
+  && /^(关闭.*选项卡|Close .*tab)$/.test(e.getAttribute('aria-label') || '')); b.forEach(e => e.click()); return b.length }"""
 
 # 新版会话里 Quick 会用「选择题」反问,而不是直接改(真机 2026-12-15 首次拿到 DOM):
 #   fieldset > legend(题干)+ [role=radiogroup] 里若干 button[role=radio][data-automation-id=decision-option]
@@ -140,6 +146,16 @@ def parse_version(button_texts: Iterable[str]) -> int | None:
         if m:
             return int(m.group(1))
     return None
+
+
+def is_published_label(button_texts: Iterable[str]) -> bool:
+    """工具栏写的是「版本 N (已发布)」= 草稿与线上是同一版;只写「版本 N」= 有没发布的改动。纯函数。"""
+    return any(VERSION_RE.match((t or "").strip()) and "已发布" in t for t in button_texts)
+
+
+def strip_comments(html: str) -> str:
+    """去掉 HTML 注释。SVG 里的注释经 Quick 写回后会变成看得见的文字(真机 2026-12-25)。纯函数,有单测。"""
+    return re.sub(r"<!--.*?-->", "", html, flags=re.S)
 
 
 def is_confirm_label(text: str) -> bool:
@@ -314,7 +330,15 @@ def read_base_version(page, tag: str, timeout_s: int = BASE_WAIT_S) -> int | Non
     wait_settled 永远无法判定落地:两条都落地了(版本 1→2→3),脚本却各等满 520s、报「落地 0 个」(共白等 17.5 分钟)。
     """
     t0 = time.monotonic()
-    opened = opened_panel = False
+    opened = opened_panel = closed = False
+    if not getattr(page, "_qc_latest", False):       # 面板可能还停在某个旧版本上;每个页面先对准最新一次,之后它自己跟着走
+        try:
+            if page.evaluate(_JS_OPEN_SESSION_PANEL):
+                opened = opened_panel = True
+                page._qc_latest = True
+                page.wait_for_timeout(3000)
+        except Exception as e:
+            print(f"    [{tag}] (对准最新版本失败:{type(e).__name__})", flush=True)
     while True:
         v = app_version(page)
         if v is None and not opened:
@@ -328,6 +352,14 @@ def read_base_version(page, tag: str, timeout_s: int = BASE_WAIT_S) -> int | Non
                     continue
             except Exception as e:
                 print(f"    [{tag}] (展开会话面板失败:{type(e).__name__})", flush=True)
+        if v is None and opened and not closed and time.monotonic() - t0 > 8:
+            closed = True
+            n = page.evaluate(_JS_CLOSE_PANEL_TABS)
+            page.wait_for_timeout(1000)
+            page.evaluate(_JS_OPEN_SESSION_PANEL)
+            print(f"    [{tag}] (面板停在已发布的视图 —— 关掉 {n} 个标签重新打开)", flush=True)
+            page.wait_for_timeout(3000)
+            continue
         if v is not None:
             if time.monotonic() - t0 > 1 and not opened_panel:
                 print(f"    [{tag}] (等了 {time.monotonic() - t0:.0f}s 才读到版本 {v} —— 上一条还在收尾)", flush=True)
@@ -340,6 +372,7 @@ def read_base_version(page, tag: str, timeout_s: int = BASE_WAIT_S) -> int | Non
 def send_change(page, text: str, tag: str, polls: int = DEFAULT_POLLS) -> bool | None:
     """发一条修改指令并等它落地。True=落地 · False=未确认(记待补) ·
     None=不能继续(输入框不可用 / 有用户草稿 / Quick 用选择题反问;原因已打印,调用方应中止)。"""
+    text = strip_comments(text)
     ta = composer(page)
     if ta is None:
         print(f"    [{tag}] ✗ 找不到可点的输入框", flush=True)
@@ -465,6 +498,44 @@ def open_tab(browser, url: str):
         ctx.remove_listener("page", on_page)
     print(f"    (open_tab: 新标签 target {target.get('id', '?')[:8]})", flush=True)
     return page
+
+
+def in_app_frame(frame, app_id: str) -> bool:
+    """这个 frame 是不是该 App 的预览。正文可能在内层、自己没有网址的 frame 里,app_id 写在上层的网址上(真机 2026-12-25)⇒ 沿父链找;
+    最顶层是聊天页本身,不算。"""
+    while frame is not None and frame.parent_frame is not None:
+        if app_id in (frame.url or ""):
+            return True
+        frame = frame.parent_frame
+    return False
+
+
+def read_draft(page, app_id: str, timeout_s: int = 60) -> dict | None:
+    """读编辑器里的**草稿**(含还没发布的改动):{chars, sections, html, published}。读不到返回 None。
+
+    对话历史在顶层文档里,只看预览的 frame 就不会混进来。空 App 的 sections 是 []。
+    """
+    if composer(page) is None or read_base_version(page, "读草稿") is None:
+        return None
+    prev: dict | None = None
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout_s:
+        page.wait_for_timeout(VIEW_CHECK_SEC * 1000)
+        best = None
+        for f in page.frames:
+            if not in_app_frame(f, app_id):
+                continue
+            try:
+                r = {**f.evaluate(_JS_VIEW_PROBE), "html": f.evaluate(_JS_VIEW_HTML)}
+            except Exception as e:      # frame 正在换页;下一轮再读,全程读不到会返回 None
+                print(f"    (读草稿:{type(e).__name__},再读)", flush=True)
+                continue
+            best = r if best is None or r["chars"] > best["chars"] else best
+        if best and best["chars"] and prev and prev["html"] == best["html"]:
+            return {**best, "published": is_published_label(page.evaluate(_JS_BUTTON_TEXTS))}
+        prev = best
+    print(f"    ⚠️ {timeout_s}s 内没读到稳定的草稿", flush=True)
+    return None
 
 
 def view_settled(prev: dict | None, cur: dict | None) -> bool:

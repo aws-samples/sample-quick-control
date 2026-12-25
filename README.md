@@ -11,13 +11,15 @@
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/pkg-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-[![tests](https://img.shields.io/badge/tests-337%20(328%2B9%20real--machine)-brightgreen.svg)](./tests)
-[![mutations](https://img.shields.io/badge/mutations-58%20registered-orange.svg)](./tests/mutations.ini)
-[![version](https://img.shields.io/badge/version-3.3.0-232F3E.svg)](./CHANGELOG.md)
+[![tests](https://img.shields.io/badge/tests-360%20(351%2B9%20real--machine)-brightgreen.svg)](./tests)
+[![mutations](https://img.shields.io/badge/mutations-68%20registered-orange.svg)](./tests/mutations.ini)
+[![version](https://img.shields.io/badge/version-3.4.0-232F3E.svg)](./CHANGELOG.md)
 
 **English** · [简体中文](./README.zh-CN.md)
 
 **▶ [13-page deck](https://aws-samples.github.io/sample-quick-control/)** (Chinese, on GitHub Pages) — how it drives Quick, how a portal is moved, how it is proven to work, how to start
+
+**▶ [Command handbook](https://aws-samples.github.io/sample-quick-control/commands/)** ([中文](https://aws-samples.github.io/sample-quick-control/commands/zh.html)) — search all 155 commands, see which are read-only and which need a confirmation, with the diagrams
 
 If you can click it in the Amazon Quick UI, you can automate it: send messages, read replies, generate dashboards, build apps, build flows, run deep research, manage spaces — and move a whole local HTML portal into a Space and a published App, section by section, with every step judged by state Quick itself maintains.
 
@@ -73,18 +75,22 @@ The full path from nothing to a drivable web channel — including the **human g
 
 ## ✨ What it can do
 
-- ✅ **Command coverage: desktop 80/84 · web 54/55** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
-- 🖥️ **84 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
+- ✅ **Command coverage: desktop 87/87 · web 54/56** verified on a real machine (pass, or "entry point gone in the new UI, exits 4 by contract"); per-command date and Quick version in [docs/coverage.md](docs/coverage.md)
+- 🖥️ **87 desktop commands**: chat / history / attachments / model and thinking effort / Feed / Routines / Customize / Mission control / settings and personalization / per-message actions — re-verified against the 2026-12 redesigned UI; old command names map automatically, every `set-*` command reads the value back after changing it, and a command whose entry point is gone exits **4** instead of guessing
 - 🧭 **One set of commands for every area**: `area` / `area-menu` / `area-do` / `area-toggle` / `favorite` / `rename` work on 12 desktop areas and on the web, from one implementation. Rows match by full name only, and any menu item that changes or shares something needs `--yes` — including items Quick adds later
 - 💬 **Chat and create on the web**: `chat-send` sends and waits for the reply; `create agent|skill|flow|routine|analysis|research "<one sentence>"` builds it
 - 🧵 **Conversation details**: thread replies, edit-and-rerun, context usage and compaction, recap, sources, slash commands, pending approvals (listed, never clicked); `--json` on `ask` / `read` for programs
 - 📊 **Dashboards and datasets**: read a dashboard's text, save it as PDF and list a dataset's columns on the web; `quick_api.py` pulls a dashboard definition as JSON, shows the diff, pushes it back and can roll back a version (in your own AWS account)
+- 🚦 **State of every chat in one call**: `status-all` reports waiting for you / writing / queued / unread / idle as JSON, for dashboards and hardware controllers; `open-chat --next | --prev` and `focus` go with it
+- 🔁 **Routines end to end**: `create-routine` makes a daily routine, `run-routine --wait` runs one now and reports the result; `feed-done --undo` reverts a done mark
+- 🤝 **App sharing you can check first**: `share-app` without a name lists who has access, without `--yes` it only lists matches; `unshare-app` removes access
+- 📄 **Chat export without a dialog**: `export` / `chat-export` write Markdown; the desktop app no longer opens a "Save file" window for someone to click
 - 🔒 **Commands don't step on each other**: one command at a time per port, a screenshot and control list saved on failure, and a time limit on every command
 - 🗺️ **UI inventory**: every desktop and web button, switch and menu item is registered as "has a command" or "not done, and why"; a control that Quick adds later is reported by name → [docs/ui-inventory.md](docs/ui-inventory.md)
 - 🔑 **Connector sign-in in one command**: `connect "<name>"` opens the authorization page in the Chrome where you are already signed in and waits until Quick shows it connected (about 23 s each on two real connectors)
 - 🗣️ **Natural-language triggers**: Research deep dives, one-sentence app generation, scheduled Flows, chat agents
 - 🌐 **17 web areas**: Feed / Routines / Spaces / Dashboards / Research / Agents / Flows / Analyses / Topics / Stories / Scenarios … navigate, search, filter, sort, paginate, create, delete
-- 🧱 **Content pipeline**: HTML portal → Space → App, verified end to end on the redesigned UI (create 49 s · append 30–45 s per section · a choice question from Quick is detected within 20 s and the run stops for a human)
+- 🧱 **Content pipeline**: HTML portal → Space → App, verified end to end on the redesigned UI (create 49 s · append 30–45 s per section · a choice question from Quick is detected within 20 s and the run stops for a human); the draft is read first and nothing is sent if it would create a duplicate
 - 🩺 **Read-only doctor**: `make doctor APP=<app_id>` checks CDP, sign-in, every area route, the published page and the editor in one session — run it first whenever Quick changes
 - 📟 **Callable from higher-level scripts**: every script is a self-contained CLI; exit codes are the interface (0 ok · 1 failed · 2 bad args · 3 waiting for a human · 4 entry point gone · 5 not finished, try again later · 6 API unavailable)
 
@@ -197,17 +203,19 @@ cd scripts
 C="uv run --with playwright python chrome_as.py"
 $C create-app "Build an app from the files in <Space>"     # prints app_id=<uuid>; exit 3 if Quick asks a question
 uv run --with playwright python app_fill.py <app_id> <sections_dir> seed    # one section per message
+uv run --with playwright python app_diff.py <app_id> <sections_dir> --draft  # check the draft before publishing
 $C publish-app --app <app_id>                                # actions menu → Publish → confirm
 uv run --with playwright python app_fill.py <app_id> <sections_dir> topup   # resend only empty sections
 cd .. && make doctor APP=<app_id>                            # read-only health check
 ```
 
-**Four hard rules (each one cost a real-machine failure):**
+**Five hard rules (each one cost a real-machine failure):**
 
 1. **One section per message, ≤24K characters.** Batching gets summarized into empty shells (27 % fidelity); a single 32K message never lands even after 900 s.
 2. **Completion = the version number in the session panel went up** — read from one button's exact text (`版本 N`, optionally `(已发布)`), never from the page body, which also contains the content you just sent (e.g. a date like `2026-08-18`). No base version ⇒ refuse to send.
 3. **Timeout ≠ failure, and version +1 ≠ correct.** Publish first, then read the published `/view/` page to decide what to resend.
-4. **If Quick asks a choice question, stop.** Only a *new, unanswered* question counts (old ones stay in the transcript); the pipeline exits 3 and a human answers — it never picks for you.
+4. **Read the draft before sending.** Quick renames section ids, so "replace section X" can append a second copy at the end of the page. The feeding scripts read the editor draft first, map local sections to their real ids, and send nothing if the result would contain a duplicate.
+5. **If Quick asks a choice question, stop.** Only a *new, unanswered* question counts (old ones stay in the transcript); the pipeline exits 3 and a human answers — it never picks for you.
 
 **`app_diff.py` checks the result item by item** (headings, paragraphs, table cells, text inside figures). Measured on 2026-12-25 on three published portals, counting only sections untouched since publishing: 73 of 80 sections match word for word; of 12,371 items, 12,120 match (98.0 %), 241 are missing, 10 changed, 20 duplicated. Nearly everything missing is a whole block: three figures and about two thirds of one section.
 
@@ -244,9 +252,10 @@ ls -la ~/.claude/skills/amazon-quick-control
 
 | Script | What it does |
 |---|---|
-| `quick_ctl.py` | Desktop CDP control, **77 commands**, port `:9333`. `settings-show` / `feed-sources` are read-only; `set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` skip the click when the value is already right and read it back otherwise. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
-| `chrome_as.py` | Web CDP control, **55 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
+| `quick_ctl.py` | Desktop CDP control, **87 commands**, port `:9333`. `settings-show` / `feed-sources` are read-only; `set-theme` / `set-send-key` / `set-browser` / `set-response-pref` / `set-model` / `set-effort` skip the click when the value is already right and read it back otherwise. Clicks go through `_click()`: a stuck dialog overlay is detected and bypassed with a DOM click (logged to stderr); a command whose entry point is gone exits **4** |
+| `chrome_as.py` | Web CDP control, **56 commands** (navigate / perceive / click / fill / read lists / screenshot / spaces / apps), port `:9445`. App write commands take `--app <uuid>` (validated with `fullmatch`) |
 | `area_engine.py` / `chat_dom.py` / `cli_guard.py` | Shared by both UI channels: engine for any list area / reading and exporting chats / per-port lock, time limit, failure snapshot |
+| `quick_watch.py` | State of every chat (`status-all`), next / previous chat, routines, marking feed cards done and undoing it |
 | `quick_more.py` / `quick_chat.py` / `web_chat.py` / `web_bi.py` | Extra desktop actions (settings, to-dos, new space, reply drafts that are never sent) / conversation details / web chat and one-sentence creation / dashboards and datasets (read-only) |
 | `quick_api.py` | Official API: pull, diff, push, publish and roll back, refresh, snapshot, delete. Rehearses unless you pass `--yes`, backs up before writing, refuses if someone else changed the asset since your pull |
 | `../tools/ui_inventory.py` | UI inventory: `scan` walks the live desktop app and names unregistered controls; `--check` runs offline |
@@ -257,7 +266,8 @@ ls -la ~/.claude/skills/amazon-quick-control
 | `app_editor.py` | **Shared primitives** — the only implementation of every judge: version number, session-panel opening, choice-question detection, editor-tab claiming, `elementFromPoint` clickability, exact-match confirmations, reading the published page |
 | `app_fill.py` | `seed` (append section by section) / `topup` (resend empty ones, report duplicates) / `replace` (sync a changed portal) |
 | `app_feed_parts.py` | `split` (cut oversize sections on `<h3>`, pure function) / `check` (validate `_ORDER.json`) / `feed` (text in parts + one message per figure) |
-| `app_diff.py` | Compare a published app with the local source item by item: lists missing / changed / duplicated / extra; read-only, exits 1 on differences, 3 if unreadable |
+| `app_preflight.py` | Reads the editor draft before feeding, maps local sections to real ids, refuses to create duplicates |
+| `app_diff.py` | Compare a published app (or its draft, `--draft`) with the local source item by item: lists missing / changed / duplicated / extra; read-only, exits 1 on differences, 3 if unreadable |
 | `app_feed_svgs.py` | Feed SVG figures one by one; placement rule "append, never replace; skip if already there" |
 | `space_upload.py`, `space_delete_files.py` | Upload Space files one by one with a 300 s list poll (≈1 MB files take >120 s to appear) / delete by file name |
 | `verify_app_visual.py` | Dense per-screen screenshots + a panel-colour pixel judge |
@@ -274,18 +284,21 @@ make mutate                # mutation testing: every registered mutation must tu
 make doctor APP=<app_id>   # read-only real-machine check of the web channel + content pipeline
 ```
 
-Four layers, **337 tests** in total (328 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+A bare `pytest` never touches a real machine; add `-m realmachine` for that layer, and don't run other commands at the same time.
 
-- **Unit** (`test_unit.py`, `test_web_ensure.py`): 13-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
+Four layers, **360 tests** in total (351 offline + 9 real-machine). Real-machine tests skip themselves when their channel isn't ready.
+
+- **Unit** (`test_unit.py`, `test_web_ensure.py`): 17-area aliases, view/filter/page maps, `web_urls` single source, desktop old→new navigation names and "no entry point ⇒ don't guess", `--app` UUID validation, loopback-only CDP, the `status` JSON contract, sign-out markers and their override
 - **Areas and inventory** (`test_areas.py`): mutating menu items need `--yes`, whole-name rows, "still loading" is an error rather than an empty list, no item names in the inventory
 - **Shared layer and API** (`test_core.py`, `test_quick_api.py`): port lock, time limit, only this turn's reply, failed-to-load is not empty, API writes rehearse by default and refuse on conflict
 - **Page JavaScript** (`tests_browser/`, run separately with `make browser`, not counted above): reading messages, excluding the thread panel, exporting without a download
 - **Sign-in and attach** (`test_connect.py`): the Chrome profile never switches silently, only `https` links, whole-name matching for connectors and chats, attaching never overrides the color scheme
 - **E2E** (`test_e2e.py`): desktop `status` / port / `read`, web `status` / signed-in / `goto`+`list` / screenshot / soft failure / `delete-space` without `--confirm` exits 2 — **read-only, creates nothing**
 - **Pipeline judges** (`test_pipeline.py`): version number from one button only (with the `(已发布)` suffix), exact confirmation labels, empty-shell and duplicate detection, Space upload name matching, `<h3>` splitting that never cuts a table, only *new unanswered* choice questions count, editor-tab claiming, small published Apps are still readable
-- **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 55 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
+- **Draft check and chat state** (`test_app_preflight.py`, `test_watch.py`): nothing is sent if it would duplicate a section, chats with the same title need an id, a blank page is never read as content
+- **Regression** (`test_regression.py`, `test_mutate_runner.py`): every script parsed at the `requires-python` floor, a per-command contract for all 56 web commands (AST-checked), `--confirm` really gates, a hard byte budget on `SKILL.md`, the CI denylists applied to the working tree — plus tests for the mutation runner itself
 
-**Mutation testing**: `tests/mutations.ini` registers 58 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
+**Mutation testing**: `tests/mutations.ini` registers 68 mutations, each one the code reverting to a bug that was actually seen on a real machine. `tools/mutate.py` (bundled, ~150 lines) applies each one, runs only its `expect` test, and requires it to fail. It refuses to run when an `expect` doesn't collect or the baseline is already red, treats a timeout as "not proven" rather than red, and restores the source byte for byte — four ways a mutation run can go falsely green, each covered by a test.
 
 > Real-machine tests decide their skips by probing the channels in `tests/conftest.py`. **The key point**: the probe must **verify that the discovery layer really responds** (`/json/version`) rather than merely checking that a port is LISTENing. The signed-in test comes from **the same source** as `web_ensure.unauth_markers()` instead of keeping a second copy.
 
@@ -295,14 +308,14 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 
 | Step | Command gist | Expectation |
 |---|---|---|
-| No-real-machine layer | `-m "not realmachine"` | **328 passed / 0 skipped** — any skip here means a guardrail was silenced |
+| No-real-machine layer | `-m "not realmachine"` | **351 passed / 0 skipped** — any skip here means a guardrail was silenced |
 | Real-machine layer | `-m realmachine` | **9 skipped / exit 0** — this step *is* the regression test for the conftest skip logic |
 | Mutation testing | `tools/mutate.py tests/mutations.ini` (2 shards) | **every mutation red** — a surviving mutation means a judge went dead |
 
 - The workflow hardcodes `QUICK_CDP_PORT=59333` / `QUICK_WEB_CDP_PORT=59445` (ports nothing listens on), so a stray service occupying 9333/9445 on the runner can't "wake up" the real-machine tests and fail them.
-- There are two lint jobs: `ruff check .` (pinned to `ruff>=0.12,<0.13`, the same range as `pyproject.toml`, to avoid rule drift) and the `ruff --isolated --target-version py310 --select E9` syntax gate (`--isolated` bypasses the pyproject ignores, so tuning that ignore list can't get around it).
+- There are two lint jobs: `ruff check .` (pinned to `ruff>=0.12,<0.18`, the same range as `pyproject.toml`, to avoid rule drift) and the `ruff --isolated --target-version py310 --select E9` syntax gate (`--isolated` bypasses the pyproject ignores, so tuning that ignore list can't get around it).
 - The pytest matrix covers **3.10 and 3.13**: 3.10 is the floor declared by `requires-python`, and incompatibilities like a backslash inside an f-string **only surface on 3.10**.
-- ⚠️ The pytest step must include `--with 'ruff>=0.12,<0.13'` — `test_min_python_syntax_gate` uses `shutil.which("ruff")` in its skipif, so without ruff on `PATH` it **skips silently** and CI goes falsely green.
+- ⚠️ The pytest step must include `--with 'ruff>=0.12,<0.18'` — `test_min_python_syntax_gate` uses `shutil.which("ruff")` in its skipif, so without ruff on `PATH` it **skips silently** and CI goes falsely green.
 - There is also a hygiene job: a scan for credential-shaped strings, plus a consistency check between the version in `pyproject.toml` and the top version in `CHANGELOG.md`.
 
 ---
@@ -310,7 +323,7 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 ## ⚠️ Gotchas (learned the hard way)
 
 <details>
-<summary><b>Expand 15 field notes</b></summary>
+<summary><b>Expand 18 field notes</b></summary>
 
 1. **Debug ports only open at launch**: a running Chrome / Electron cannot have a debug port attached hot — it must be restarted with `--remote-debugging-port`. `quick_ctl.py ensure` handles that for the desktop; the web side launches with a persistent profile plus `--remote-debugging-port=9445`.
 2. **A LISTENing port is not a DevTools endpoint**: some local service listening on a port does not make it DevTools. We once read "the process wasn't launched with debug flags + an unrelated service holds the port" as "corporate policy blocks DevTools", and on the strength of that misreading locked the entire web channel into a convoluted workaround for nearly a release cycle. **Correct order of investigation: confirm the target process's launch flags first, and only then talk about external blocking.** Use `GET /json/version` returning browser info as the test — not `lsof`.
@@ -327,6 +340,9 @@ The runner has neither the Quick desktop app nor a CDP Chrome, so pytest **runs 
 13. **Accessible names carry badges**: with unread items the sidebar button is named `Feed 1 1 unread`, so an exact match on `Feed` waits out the full 30 s timeout. Match the label plus an optional badge, and scope the lookup to the sidebar `<nav>` — feed cards have their own `Chat` buttons.
 14. **Playwright changes the color scheme when it attaches**: `connect_over_cdp` forces `prefers-color-scheme: light` and restores it on disconnect, so a dark Quick flashed white on every command (6 flips in 3 attaches). The desktop channel passes `no_defaults=True`: 0 flips.
 15. **Desktop requests may bypass the network layer**: since 1.2.5120 they go through Electron IPC, so `page.route` and response events never fire. To capture a result, wrap `Response.prototype.json` in the page; both transports pass through it.
+16. **Desktop downloads are handled by the main process**, which opens a "Save file" window that automation can't close and that page code can't block later. The export captures the content inside `URL.createObjectURL` and throws `AbortError`, so no download starts. Quick then shows a false "could not be downloaded" message; the export closes it.
+17. **Never `reload()` the desktop page**: it fails with `ERR_FILE_NOT_FOUND` and stops rendering. Only a restart of Quick helps, and that may sign you out.
+18. **The sidebar renders only the visible rows**: 56 chats read as 19. Scroll from top to bottom and collect them all, or "this title is unique" means nothing.
 
 **Historical constraints from the early AppleScript implementation — gone since the move to CDP** (kept for the record):
 

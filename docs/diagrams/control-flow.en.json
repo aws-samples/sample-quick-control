@@ -3,57 +3,105 @@
  "direction": "TB",
  "theme": "aws",
  "title": "Web channel bring-up: from nothing to drivable",
- "subtitle": "ensure is idempotent; the only human step is the first sign-in, then the session lives in the persistent profile",
- "footer": "CDP binds 127.0.0.1 only · liveness via /json/version, not a LISTENing port · override sign-out markers with QUICK_UNAUTH_MARKERS",
+ "subtitle": "ensure is safe to rerun; the only human step is the first sign-in",
+ "footer": "The port binds to 127.0.0.1 only · liveness = a real /json/version reply · override sign-out markers with QUICK_UNAUTH_MARKERS",
+ "groups": [
+  {
+   "id": "local",
+   "label": "Local scripts",
+   "kind": "aws-server"
+  },
+  {
+   "id": "chrome",
+   "label": "Dedicated Chrome",
+   "kind": "aws-generic"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick web",
+   "kind": "aws-cloud"
+  }
+ ],
  "nodes": [
   {
    "id": "acct",
    "label": "Set your account",
-   "icon": "glyph:key",
-   "sub": "QUICK_WEB_ACCOUNT / REGION"
+   "icon": "res:gear",
+   "group": "local",
+   "layer": 0,
+   "sub": "name / region"
   },
   {
    "id": "ens",
    "label": "web_ensure ensure",
-   "icon": "glyph:browser",
-   "sub": "persistent-profile Chrome"
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 1,
+   "sub": "safe to rerun"
+  },
+  {
+   "id": "up",
+   "label": "Start Chrome",
+   "icon": "res:globe",
+   "group": "chrome",
+   "layer": 2,
+   "sub": "own profile · :9445"
   },
   {
    "id": "c1",
-   "label": "CDP answering?",
+   "label": "Port answering?",
    "icon": "glyph:decision",
+   "group": "local",
+   "layer": 3,
    "shape": "diamond"
   },
   {
    "id": "rs",
    "label": "restart",
-   "icon": "glyph:action",
-   "sub": "after port change / reset"
+   "icon": "res:recover",
+   "group": "chrome",
+   "layer": 3,
+   "sub": "reset and retry"
   },
   {
    "id": "c2",
    "label": "Signed in?",
    "icon": "glyph:decision",
+   "group": "local",
+   "layer": 4,
    "shape": "diamond"
   },
   {
    "id": "login",
-   "label": "login",
-   "icon": "glyph:user",
-   "sub": "sign in by hand",
-   "pulse": true
+   "label": "Sign in by hand",
+   "icon": "res:user",
+   "group": "chrome",
+   "layer": 5,
+   "sub": "once only"
   },
   {
    "id": "drive",
    "label": "chrome_as / pipeline",
-   "icon": "glyph:terminal",
-   "sub": "goto · list · create-app …"
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 6,
+   "sub": "start driving"
+  },
+  {
+   "id": "web",
+   "label": "Quick service",
+   "icon": "cat:business-applications",
+   "group": "quick",
+   "layer": 7,
+   "sub": "chat · Spaces · Apps"
   },
   {
    "id": "doc",
    "label": "doctor",
-   "icon": "glyph:audit",
-   "sub": "read-only check · JSON + exit code"
+   "icon": "res:magnifying-glass",
+   "group": "local",
+   "layer": 8,
+   "sub": "read-only check"
   }
  ],
  "edges": [
@@ -64,8 +112,15 @@
   },
   {
    "from": "ens",
+   "to": "up",
+   "flow": "write",
+   "label": "start"
+  },
+  {
+   "from": "up",
    "to": "c1",
-   "flow": "control"
+   "flow": "read",
+   "label": "/json/version"
   },
   {
    "from": "c1",
@@ -80,32 +135,34 @@
    "label": "yes"
   },
   {
-   "from": "rs",
-   "to": "ens",
-   "flow": "error"
-  },
-  {
    "from": "c2",
    "to": "login",
    "flow": "error",
    "label": "no"
   },
   {
+   "from": "login",
+   "to": "drive",
+   "flow": "event",
+   "label": "signed in"
+  },
+  {
    "from": "c2",
    "to": "drive",
-   "flow": "request",
+   "flow": "control",
    "label": "yes"
   },
   {
-   "from": "login",
-   "to": "drive",
+   "from": "drive",
+   "to": "web",
    "flow": "request",
-   "label": "after sign-in"
+   "label": "CDP"
   },
   {
-   "from": "drive",
+   "from": "web",
    "to": "doc",
-   "flow": "read"
+   "flow": "read",
+   "label": "every area"
   }
  ]
 }

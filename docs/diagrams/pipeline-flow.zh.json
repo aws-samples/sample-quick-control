@@ -3,94 +3,129 @@
  "direction": "TB",
  "theme": "aws",
  "title": "内容流水线：HTML 门户 → Space → App",
- "subtitle": "每一步的完成判据都是对方维护的状态，不是自己发出去的内容",
- "footer": "一条消息一个板块且 ≤24K 字符 · 版本号 +1 ≠ 改对，先发布再读已发布页 · Quick 反问就停下，不替人选",
+ "subtitle": "先看草稿再发，发布之后逐条核对；每一步都以 Quick 里的真实状态为准",
+ "footer": "一条消息一个板块，不超过 24K 字符 · 版本号涨了不等于改对 · Quick 反问就停下，不替人选",
+ "groups": [
+  {
+   "id": "local",
+   "label": "本机脚本",
+   "kind": "aws-server"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick",
+   "kind": "aws-cloud"
+  },
+  {
+   "id": "human",
+   "label": "人工",
+   "kind": "aws-generic"
+  }
+ ],
  "nodes": [
   {
    "id": "src",
    "label": "本地 HTML 门户",
-   "icon": "glyph:doc",
-   "sub": "_ORDER.txt + 板块文件"
+   "sub": "板块 + 顺序清单",
+   "icon": "res:documents",
+   "group": "local",
+   "layer": 0
   },
   {
    "id": "up",
-   "label": "Space 上传素材",
-   "icon": "glyph:bucket",
-   "sub": "逐个 · 300s 轮询列表"
+   "label": "Space 素材",
+   "sub": "按文件名核对",
+   "icon": "cat:storage",
+   "group": "quick",
+   "layer": 1
   },
   {
    "id": "mk",
-   "label": "create-app",
-   "icon": "glyph:action",
-   "sub": "打印 app_id"
+   "label": "新建 App",
+   "sub": "得到 app_id",
+   "icon": "cat:business-applications",
+   "group": "quick",
+   "layer": 2
   },
   {
-   "id": "q1",
-   "label": "板块 ≤24K？",
-   "icon": "glyph:decision",
-   "shape": "diamond"
+   "id": "pre",
+   "label": "草稿体检",
+   "sub": "会重复就不发",
+   "icon": "res:magnifying-glass",
+   "group": "local",
+   "layer": 3
   },
   {
    "id": "fill",
-   "label": "app_fill seed",
-   "icon": "glyph:worker",
-   "sub": "一板块一条"
+   "label": "逐块发送",
+   "sub": "超长先切开",
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 4
   },
   {
-   "id": "split",
-   "label": "按 h3 切分",
-   "icon": "glyph:batch",
-   "sub": "app_feed_parts split / feed"
+   "id": "draft",
+   "label": "App 草稿",
+   "sub": "版本号 +1",
+   "icon": "cat:artificial-intelligence",
+   "group": "quick",
+   "layer": 5
   },
   {
-   "id": "q3",
-   "label": "版本号涨了？",
+   "id": "q1",
+   "label": "写进去了？",
+   "shape": "diamond",
    "icon": "glyph:decision",
-   "shape": "diamond"
+   "group": "local",
+   "layer": 6
   },
   {
    "id": "ask",
-   "label": "停下 · 人工作答",
-   "icon": "glyph:user",
-   "sub": "Quick 用选择题反问",
-   "pulse": true
-  },
-  {
-   "id": "svg",
-   "label": "逐张喂图",
-   "icon": "glyph:chart",
-   "sub": "app_feed_svgs"
+   "label": "停下等人作答",
+   "sub": "选择题反问",
+   "icon": "res:user",
+   "group": "human",
+   "layer": 6
   },
   {
    "id": "pub",
-   "label": "publish-app",
-   "icon": "glyph:cdn",
-   "sub": "--app <id> · 操作菜单 → 发布"
+   "label": "发布",
+   "sub": "publish-app",
+   "icon": "cat:front-end-web-mobile",
+   "group": "quick",
+   "layer": 7
+  },
+  {
+   "id": "diff",
+   "label": "逐条核对",
+   "sub": "缺 / 改 / 重",
+   "icon": "res:data-table",
+   "group": "local",
+   "layer": 8
   },
   {
    "id": "q2",
-   "label": "有空壳或重复？",
+   "label": "一字不差？",
+   "shape": "diamond",
    "icon": "glyph:decision",
-   "shape": "diamond"
-  },
-  {
-   "id": "top",
-   "label": "topup",
-   "icon": "glyph:worker",
-   "sub": "只重发空壳"
+   "group": "local",
+   "layer": 9
   },
   {
    "id": "ok",
-   "label": "像素判据 + 共享",
-   "icon": "glyph:shield",
-   "sub": "底板色占比 · share-app"
+   "label": "截图后共享",
+   "sub": "选中即生效",
+   "icon": "res:shield",
+   "group": "local",
+   "layer": 10
   }
  ],
  "edges": [
   {
    "from": "src",
    "to": "up",
-   "flow": "write"
+   "flow": "write",
+   "label": "上传"
   },
   {
    "from": "up",
@@ -99,71 +134,60 @@
   },
   {
    "from": "mk",
-   "to": "q1",
-   "flow": "control"
+   "to": "pre",
+   "flow": "read",
+   "label": "读草稿"
   },
   {
-   "from": "q1",
+   "from": "pre",
    "to": "fill",
-   "flow": "write",
-   "label": "是"
-  },
-  {
-   "from": "q1",
-   "to": "split",
-   "flow": "write",
-   "label": "否"
+   "flow": "control"
   },
   {
    "from": "fill",
-   "to": "q3",
-   "flow": "control"
-  },
-  {
-   "from": "split",
-   "to": "q3",
-   "flow": "control"
-  },
-  {
-   "from": "q3",
-   "to": "svg",
+   "to": "draft",
    "flow": "write",
-   "label": "涨"
+   "label": "发送"
   },
   {
-   "from": "q3",
+   "from": "draft",
+   "to": "q1",
+   "flow": "read",
+   "label": "读版本号"
+  },
+  {
+   "from": "draft",
    "to": "ask",
    "flow": "error",
    "label": "反问"
   },
   {
-   "from": "svg",
+   "from": "q1",
    "to": "pub",
-   "flow": "control"
+   "flow": "write",
+   "label": "是"
   },
   {
    "from": "pub",
-   "to": "q2",
+   "to": "diff",
    "flow": "read",
-   "label": "读 /view/"
+   "label": "读已发布页"
   },
   {
-   "from": "q2",
-   "to": "top",
-   "flow": "error",
-   "label": "有"
+   "from": "diff",
+   "to": "q2",
+   "flow": "control"
   },
   {
    "from": "q2",
    "to": "ok",
    "flow": "control",
-   "label": "无"
+   "label": "是"
   },
   {
-   "from": "top",
-   "to": "pub",
-   "flow": "error",
-   "label": "再发布"
+   "from": "q2",
+   "to": "pre",
+   "flow": "error"
   }
  ]
 }

@@ -70,6 +70,8 @@ SPEC: dict[str, dict[str, Spec]] = {
     "desktop": {
         "ensure": Spec(R, (S("ensure", expect=r"✓"),)),
         "status": Spec(R, (S("status", expect=r'"connected": true'),)),
+        "status-all": Spec(R, (S("status-all", expect=r'"state": '), S("status-all", "--chats", "QCNOSUCHCHAT", expect=r'"found": false'))),
+        "focus": Spec("manual", why="把窗口抢到前台,会打断正在用电脑的人"),
         "screenshot": Spec(R, (S("screenshot", "/tmp/qc-cov.png", expect=r"✓ 截图"),)),
         "map": Spec(R, (S("map", "/tmp/qc-cov-map.json", expect=r"→ /tmp/qc-cov-map.json"),)),
         "read": Spec(R, (S("read"),)),
@@ -119,12 +121,12 @@ SPEC: dict[str, dict[str, Spec]] = {
                                      "attach", "add-space", "add-folder", "run-agent", "msg-copy", "msg-react",
                                      "msg-reply", "msg-edit", "rename-chat", "chat-do",
                                      "context-usage", "recap", "sources", "session-tabs", "compact")},
-        "feed-done": Spec("manual", why="会把一张真实的 feed 卡标记完成(不可撤销);只验了「找不到 / 多于一张就不点」"),
+        "feed-done": Spec("manual", why="改的是真实的 feed 卡(可以用 --undo 撤销),要人挑一张"),
         "feed-reply": Spec("manual", why="草稿写在真实邮件的回复框里(不发送),要挑一张邮件卡、看完再丢弃"),
         "connect-all": Spec("manual", why="会给所有未登录的连接器做真实授权;不加 --yes 只列清单"),
-        "run-routine": Spec("manual", why="真实执行例程(可能发邮件 / 写数据)"),
+        "create-routine": Spec("asset"), "run-routine": Spec("asset"),          # 建一个探针例程,跑一次,删掉
         "connect": Spec("manual", why="会真的给一个连接器授权(OAuth 同意),不能每次发版都挑一个来授"),
-        "add-folder-dialog": Spec("manual", why="弹出 macOS 系统文件夹选择器,要人工选"),
+        "add-folder-dialog": Spec("manual", why="弹出 macOS 系统文件夹选择器,要有人选或取消"),
     },
     "web": {
         **{c: Spec(R, steps) for c, steps in {
@@ -168,7 +170,8 @@ SPEC: dict[str, dict[str, Spec]] = {
         "create-space": Spec("asset"), "delete-space": Spec("asset"),
         "app-edit": Spec("asset"), "publish-app": Spec("asset"), "approve-prompts": Spec("asset"),
         "create-app": Spec("asset"), "delete-app": Spec("asset"),   # 建一个探针 App 随即删掉(2026-12-17 有了 delete-app)
-        "share-app": Spec("manual", why="候选人要人工点选;共享给真人是对外动作"),
+        "share-app": Spec("manual", why="选中候选就立刻共享给真人 / 真群组,不能每次发版都共享一回"),
+        "unshare-app": Spec("manual", why="要先有一个共享出去的对象"),
     },
 }
 
@@ -503,6 +506,7 @@ def run_chat(data: dict) -> int:
             q.step("chat-do", "chat-do", title, "Archive", rc=2)                       # 没 --yes ⇒ 拒绝
             q.step("open-chat", "new-chat")
             q.step("open-chat", "open-chat", title, expect="✓ 打开")
+            q.step("open-chat", "open-chat", "--next", expect="✓ 打开"); q.step("open-chat", "open-chat", "--prev", expect="✓ 打开")
         else:
             q.bad["open-chat"] = "status 读不到探针对话的标题"
     finally:
@@ -558,8 +562,8 @@ def clean_web_chats(q: "Seq", before: set, tags: tuple) -> None:
         q.step("chat-open", "chat-open", r["id"], expect="✓")
         text = q.step("chat-read", "chat-read").lower()       # 技能名是小写的标记,按原样比会漏删(真机 2026-12-24 留下两个对话)
         if any(t.lower() in text for t in tags):
-            q.step("chat-delete", "chat-delete", r["title"], rc=2)                    # 没 --confirm ⇒ 拒绝
-            q.step("chat-delete", "chat-delete", r["title"], "--confirm", expect="✓ 已删除")
+            q.step("chat-delete", "chat-delete", r["id"], rc=2)                    # 没 --confirm ⇒ 拒绝
+            q.step("chat-delete", "chat-delete", r["id"], "--confirm", expect="✓ 已删除")
 
 
 def web_chats(q: "Seq") -> list[dict]:
@@ -594,6 +598,22 @@ def run_web_space(q: "Seq") -> None:
     q.step("area-do", "area-do", "spaces", space, "Share", "--yes", expect="未替你确认")
     q.step("delete-space", "delete-space", space, rc=2)                      # 没 --confirm ⇒ 拒绝
     q.step("delete-space", "delete-space", space, "--confirm", expect="已删除")
+
+
+def run_routine_probe(data: dict) -> int:
+    """桌面:建一个探针例程、跑一次、删掉。绝不碰真实例程。"""
+    q = Seq("desktop", data)
+    name = "QCPROBE-routine-" + dt.datetime.now().strftime("%m%d%H%M")
+    q.step("create-routine", "create-routine", name, "x", rc=2)                       # 没 --yes ⇒ 拒绝
+    q.step("create-routine", "create-routine", name, "Reply with exactly: QC PROBE OK. Do not use any tools.", "--at", "23:55", "--yes", expect="✓ 已建例程")
+    if "create-routine" not in q.bad:
+        q.step("run-routine", "run-routine", name, rc=2)
+        q.step("run-routine", "run-routine", name, "--yes", "--wait", expect="✓ Completed", timeout=400)
+        q.step("create-routine", "area-do", "routines", name, "Delete", "--yes", expect="✓ 已删除")
+        for r in json.loads(q.step("run-routine", "list-chats", "--json") or "[]"):   # 例程对话没有 Delete,只能从列表里拿掉
+            if r["title"] == name:
+                q.step("run-routine", "chat-do", r["id"], "Remove from Recents", "--yes", expect="✓")
+    return q.finish("asset")
 
 
 def run_asset(data: dict) -> int:
@@ -663,7 +683,7 @@ def main(argv: list[str]) -> int:
         if not set(clis) <= set(CLIS):
             print(f"✗ --cli 只能是 {' | '.join(CLIS)}", file=sys.stderr); return 2
         rc = run(data, tiers & {R, M}, only, clis) if tiers & {R, M} else 0
-        for t, fn in (("roundtrip", run_roundtrip), ("chat", run_chat), ("asset", run_asset)):
+        for t, fn in (("roundtrip", run_roundtrip), ("chat", run_chat), ("asset", lambda d: run_routine_probe(d) | run_asset(d))):
             if t in tiers:
                 print(f"── {t}"); rc |= fn(data)
         return rc

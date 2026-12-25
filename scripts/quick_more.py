@@ -10,6 +10,7 @@ import re
 
 import area_engine as ae
 import quick_ctl as q
+from chat_dom import chat_row
 
 JS_INCOG = """() => { const b=[...document.querySelectorAll('button[aria-pressed]')].find(b=>/incognito/i.test(b.getAttribute('aria-label')||''));
   return b ? b.getAttribute('aria-pressed')==='true' : null }"""
@@ -39,9 +40,9 @@ PIN_FLIP = {"Pin conversation": "Unpin conversation", "Unpin conversation": "Pin
 
 
 def _chat_menu(pg, title: str) -> list[str]:
-    t = q._pick_history(pg, title, exact_only=True)
+    cid = q._pick_chat(pg, title, exact_only=True)["id"]
     for _ in range(4):   # 列表重排(新消息、改标题)会把刚弹出的菜单收走,读到空就重开(真机 2026-12-24)
-        row = q._history_row(pg, t)
+        row = chat_row(pg, cid)
         row.hover()
         pg.wait_for_timeout(300)
         q._click(row.get_by_role("button", name="More", exact=True), "More")
@@ -114,6 +115,7 @@ def create_space(pg, name: str, desc: str = "") -> None:
 
 
 def rename_chat(pg, title: str, new: str) -> None:
+    old = q._pick_chat(pg, title, exact_only=True)["title"]        # 可以用 id 指定,而输入框里装的是标题
     items = _chat_menu(pg, title)
     if "Rename" not in items:
         raise ae.AreaError(f"菜单里没有 Rename:{' | '.join(items)}")
@@ -123,7 +125,7 @@ def rename_chat(pg, title: str, new: str) -> None:
         pg.wait_for_timeout(300)
         dlg = pg.locator("[role=dialog]:visible input:visible")
         cand = dlg.first if dlg.count() else pg.locator("nav input:focus").first
-        if cand.count() and cand.input_value() == title:
+        if cand.count() and cand.input_value() == old:
             box = cand
             break
     if box is None:

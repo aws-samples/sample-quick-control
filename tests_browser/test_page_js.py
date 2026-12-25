@@ -18,6 +18,7 @@ import app_diff  # noqa: E402
 import app_editor as ed  # noqa: E402
 import area_engine as ae  # noqa: E402
 import chat_dom as cd  # noqa: E402
+import chrome_as as c  # noqa: E402
 import quick_chat as qc  # noqa: E402
 import quick_ctl as q  # noqa: E402
 import ui_inventory as ui  # noqa: E402
@@ -106,6 +107,18 @@ def test_export_capture_never_navigates_or_downloads(page):
     assert page.evaluate("() => URL.createObjectURL(new Blob(['a'])).startsWith('blob:')")          # 用完还原
 
 
+def test_desktop_export_never_reaches_the_native_save_dialog(page):
+    """真机 2026-12-25:桌面端把地址交给主进程,主进程弹「Save file」等人点。内容要拿到,而那一步不能发生。"""
+    show(page, """<div role="alert">以前就有的<button aria-label="close" onclick="this.parentElement.remove()">x</button></div><script>
+      window.saved = 0; window.quickwork = Object.freeze({ downloadFile: async () => { window.saved++; return { ok: true } } });
+      window.exportIt = async () => { try { const u = URL.createObjectURL(new Blob(['# 标题'], {type: 'text/markdown'})); await quickwork.downloadFile({ url: u, saveAs: true }) }
+        catch (e) { const d = document.createElement('div'); d.setAttribute('role', 'alert'); d.id = 'new'; d.innerHTML = 'failed<button aria-label="close" onclick="this.parentElement.remove()">x</button>'; document.body.append(d) } }</script>""")
+    page.evaluate(cd.JS_CATCH)
+    assert page.evaluate("async () => { await exportIt(); return await window.__qcx.text() }") == "# 标题"
+    assert page.evaluate("window.saved") == 0
+    assert page.evaluate(cd.JS_CLOSE_NEW_ALERT) == 1 and page.locator("[role=alert]").count() == 1      # 只关新冒出来的那条
+
+
 def test_approvals_list_only_what_waits_for_a_person(page):
     show(page, """<div role="dialog">Mission control
       <section><p>Allow tool X?</p><button>Deny</button><button aria-label="Open in chat: 对话甲">o</button></section>
@@ -165,3 +178,56 @@ def test_view_html_takes_outermost_sections_only(page):
     page.set_content('<nav>n</nav><section id="a"><p>甲</p><section id="b"><p>乙</p></section></section><section id="c"><p>丙</p></section>')
     got = app_diff.parse(page.evaluate(ed._JS_VIEW_HTML))
     assert [(s.id, [x.text for x in s.items]) for s in got] == [("a", ["甲", "乙"]), ("c", ["丙"])]
+
+
+def virtual_list(page, n: int, height: int = 200) -> None:
+    """只渲染看得见的几行的侧栏,行高 20。"""
+    page.set_content(f"""<div id="box" style="height:{height}px;overflow-y:auto"><div id="in" style="position:relative;height:{n * 20}px"></div></div>
+      <script>const box=document.getElementById('box'),inn=document.getElementById('in');
+      function draw(){{ const a=Math.floor(box.scrollTop/20), out=[];
+        for(let i=a;i<Math.min({n},a+{height // 20});i++) out.push(`<div data-automation-id="chat-history-item" data-conv-id="c${{i}}" aria-setsize="{n}"
+          style="position:absolute;top:${{i*20}}px;height:20px"><span class="history-item-title">T${{i}}</span></div>`);
+        inn.innerHTML=out.join('') }} box.onscroll=draw; draw();</script>""")
+
+
+def test_every_chat_is_read_not_only_the_visible_ones(page):
+    """真机 2026-12-25:56 个对话只渲染 19 行,更早的被当成不存在。"""
+    virtual_list(page, 56)
+    page.evaluate("() => { document.getElementById('box').scrollTop = 300 }")
+    page.wait_for_timeout(100)
+    assert [r["id"] for r in cd.chats(page)] == [f"c{i}" for i in range(56)]
+    assert page.evaluate("() => document.getElementById('box').scrollTop") == 300        # 看完放回原处
+
+
+def test_a_far_away_chat_is_scrolled_into_the_page(page):
+    virtual_list(page, 56)
+    assert cd.chat_row(page, "c50").inner_text() == "T50"
+
+
+def test_sidebar_marks(page):
+    row = '<div data-automation-id="chat-history-item" data-conv-id="{0}"><span class="history-item-title">{0}</span>{1}</div>'
+    show(page, row.format("a", '<span class="approval-dot" role="status" aria-label="Awaiting approval"></span>')
+         + row.format("r", '<span role="status" aria-label="Running"></span>')
+         + row.format("u", '<span class="unread-dot" role="status"></span>')
+         + row.format("q", '<span data-automation-id="early-queue-row-label">Not sent</span>') + row.format("i", ""))
+    assert {r["id"]: r["mark"] for r in cd.chats(page)} == {"a": "approval", "r": "running", "u": "unread", "q": "queued", "i": ""}
+
+
+def test_panel_opens_the_latest_version(page):
+    """真机 2026-12-25:每张卡对应一个旧版本,点到最早那张会把基准版本读低。"""
+    card = '<button onclick="window.hit={0}"><span>A</span><i>App preview,在会话标签页中打开</i></button>'
+    show(page, card.format(1) + card.format(2).replace("<i>", "<b><i>").replace("</i>", "</i></b>"))
+    page.evaluate(ed._JS_OPEN_SESSION_PANEL)
+    assert page.evaluate("() => window.hit") == 2
+
+
+def test_leftover_search_is_cleared_before_listing(page):
+    """真机 2026-12-25:上一条命令留下的词把例程列表过滤空,报成「没有条目」。"""
+    show(page, '<input aria-label="Search routines" value="probe">' + TABLE)
+    ae.clear_search(page)
+    assert page.locator("input").input_value() == ""
+
+
+def test_shared_with(page):
+    page.set_content("""<div role="dialog"><button aria-label="Change role for team-a. Current role: 查看者">查看者</button><button>取消</button></div>""")
+    assert page.evaluate(c.JS_SHARED) == [["team-a", "查看者"]]

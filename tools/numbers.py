@@ -30,8 +30,10 @@ TARGETS = {
         (r"\*\*\d+ passed / 0 skipped\*\*", "**{offline} passed / 0 skipped**"),
         (r"\*\*\d+ skipped / exit 0\*\*", "**{real} skipped / exit 0**"),
         (r"`tests/mutations\.ini` registers \d+ mutations", "`tests/mutations.ini` registers {mutations} mutations"),
+        (r"search all \d+ commands", "search all {all_cmds} commands"),
         (r"\*\*\d+ desktop commands\*\*", "**{desktop_cmds} desktop commands**"),
         (r"Command coverage: desktop \d+/\d+ · web \d+/\d+", "Command coverage: desktop {desktop_ok}/{desktop_cmds} · web {web_ok}/{web_cmds}"),
+        (r"Desktop CDP control, \*\*\d+ commands\*\*", "Desktop CDP control, **{desktop_cmds} commands**"),
         (r"Web CDP control, \*\*\d+ commands\*\*", "Web CDP control, **{web_cmds} commands**"),
         (r"contract for all \d+ web commands", "contract for all {web_cmds} web commands"),
     ],
@@ -40,8 +42,10 @@ TARGETS = {
         (r"\*\*\d+ passed / 0 skipped\*\*", "**{offline} passed / 0 skipped**"),
         (r"\*\*\d+ skipped / exit 0\*\*", "**{real} skipped / exit 0**"),
         (r"`tests/mutations\.ini` \d+ 条变异", "`tests/mutations.ini` {mutations} 条变异"),
+        (r"\d+ 条命令可搜索", "{all_cmds} 条命令可搜索"),
         (r"桌面端 \d+ 个命令", "桌面端 {desktop_cmds} 个命令"),
         (r"命令覆盖度:桌面端 \d+/\d+ · 网页 \d+/\d+", "命令覆盖度:桌面端 {desktop_ok}/{desktop_cmds} · 网页 {web_ok}/{web_cmds}"),
+        (r"桌面端 CDP 控制，\*\*\d+ 个命令\*\*", "桌面端 CDP 控制，**{desktop_cmds} 个命令**"),
         (r"网页版 CDP 控制，\*\*\d+ 个命令\*\*", "网页版 CDP 控制，**{web_cmds} 个命令**"),
         (r"\d+ 个网页命令逐个契约护栏", "{web_cmds} 个网页命令逐个契约护栏"),
     ],
@@ -72,6 +76,7 @@ def compute() -> dict[str, int | str]:
     version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
     return {"version": version, "total": total, "real": real, "offline": total - real, "mutations": len(cp.sections()),
             "desktop_cmds": sm["desktop"]["total"], "web_cmds": sm["web"]["total"],
+            "all_cmds": sm["desktop"]["total"] + sm["web"]["total"] + len(cov.cli_commands("scripts/quick_api.py")),
             "desktop_ok": ok["desktop"], "web_ok": ok["web"]}
 
 

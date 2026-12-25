@@ -3,57 +3,105 @@
  "direction": "TB",
  "theme": "aws",
  "title": "网页通道就绪：从零到可驱动",
- "subtitle": "ensure 幂等；唯一的人工环节是首次登录，此后会话存在持久 profile 里",
- "footer": "CDP 只绑 127.0.0.1 · 端口靠 /json/version 验真，不靠端口 LISTEN · 未登录判据可用 QUICK_UNAUTH_MARKERS 覆盖",
+ "subtitle": "ensure 可以反复跑；唯一要人做的是首次登录，之后一直有效",
+ "footer": "调试端口只绑 127.0.0.1 · 端口靠真实响应判断，不靠「有人在听」· 未登录标记可用 QUICK_UNAUTH_MARKERS 覆盖",
+ "groups": [
+  {
+   "id": "local",
+   "label": "本机脚本",
+   "kind": "aws-server"
+  },
+  {
+   "id": "chrome",
+   "label": "专用 Chrome",
+   "kind": "aws-generic"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick 网页版",
+   "kind": "aws-cloud"
+  }
+ ],
  "nodes": [
   {
    "id": "acct",
    "label": "设置账户",
-   "icon": "glyph:key",
-   "sub": "QUICK_WEB_ACCOUNT / REGION"
+   "sub": "账户名 / 区域",
+   "icon": "res:gear",
+   "group": "local",
+   "layer": 0
   },
   {
    "id": "ens",
    "label": "web_ensure ensure",
-   "icon": "glyph:browser",
-   "sub": "起持久 profile Chrome"
+   "sub": "可反复跑",
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 1
+  },
+  {
+   "id": "up",
+   "label": "启动 Chrome",
+   "sub": "独立配置 · :9445",
+   "icon": "res:globe",
+   "group": "chrome",
+   "layer": 2
   },
   {
    "id": "c1",
-   "label": "CDP 在响应？",
+   "label": "端口有响应？",
    "icon": "glyph:decision",
+   "group": "local",
+   "layer": 3,
    "shape": "diamond"
   },
   {
    "id": "rs",
    "label": "restart",
-   "icon": "glyph:action",
-   "sub": "改端口 / 清状态后"
+   "sub": "清状态后重来",
+   "icon": "res:recover",
+   "group": "chrome",
+   "layer": 3
   },
   {
    "id": "c2",
    "label": "已登录？",
    "icon": "glyph:decision",
+   "group": "local",
+   "layer": 4,
    "shape": "diamond"
   },
   {
    "id": "login",
-   "label": "login",
-   "icon": "glyph:user",
-   "sub": "在弹出窗口人工登录",
-   "pulse": true
+   "label": "人工登录",
+   "sub": "只需一次",
+   "icon": "res:user",
+   "group": "chrome",
+   "layer": 5
   },
   {
    "id": "drive",
    "label": "chrome_as / 流水线",
-   "icon": "glyph:terminal",
-   "sub": "goto · list · create-app …"
+   "sub": "开始驱动",
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 6
+  },
+  {
+   "id": "web",
+   "label": "Quick 服务",
+   "sub": "聊天 · 空间 · App",
+   "icon": "cat:business-applications",
+   "group": "quick",
+   "layer": 7
   },
   {
    "id": "doc",
    "label": "doctor",
-   "icon": "glyph:audit",
-   "sub": "只读体检 · JSON + 退出码"
+   "sub": "只读体检",
+   "icon": "res:magnifying-glass",
+   "group": "local",
+   "layer": 8
   }
  ],
  "edges": [
@@ -64,8 +112,15 @@
   },
   {
    "from": "ens",
+   "to": "up",
+   "flow": "write",
+   "label": "启动"
+  },
+  {
+   "from": "up",
    "to": "c1",
-   "flow": "control"
+   "flow": "read",
+   "label": "/json/version"
   },
   {
    "from": "c1",
@@ -80,32 +135,34 @@
    "label": "是"
   },
   {
-   "from": "rs",
-   "to": "ens",
-   "flow": "error"
-  },
-  {
    "from": "c2",
    "to": "login",
    "flow": "error",
    "label": "否"
   },
   {
-   "from": "c2",
-   "to": "drive",
-   "flow": "request",
-   "label": "是"
-  },
-  {
    "from": "login",
    "to": "drive",
-   "flow": "request",
+   "flow": "event",
    "label": "登录后"
   },
   {
+   "from": "c2",
+   "to": "drive",
+   "flow": "control",
+   "label": "是"
+  },
+  {
    "from": "drive",
+   "to": "web",
+   "flow": "request",
+   "label": "CDP"
+  },
+  {
+   "from": "web",
    "to": "doc",
-   "flow": "read"
+   "flow": "read",
+   "label": "逐区检查"
   }
  ]
 }

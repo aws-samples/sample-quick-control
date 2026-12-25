@@ -49,7 +49,7 @@ def test_strict_flags_never_failed_and_old_version():
     assert "desktop:status 在 1.0 上验的,当前是 2.0" in st
     assert any(s.startswith("desktop:read 上次验证失败") for s in st)
     assert "desktop:list-chats 从未验证" in st
-    assert not any(s.startswith("desktop:run-routine") for s in st)      # 人工档没记账不算过期
+    assert not any(s.startswith("desktop:feed-done") for s in st)      # 人工档没记账不算过期
 
 
 def test_ledger_stores_no_command_output():

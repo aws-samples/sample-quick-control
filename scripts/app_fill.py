@@ -10,17 +10,18 @@
   seed    —— 新建 App、还没有板块时。按 `_ORDER.txt` 顺序逐个**追加**。
   topup   —— 发布过一轮后。读**已发布的 /view/** 找出字符数 < MIN_CHARS 的空壳并重发。
               ⚠️ 必须先 publish:读未发布状态会把已补好的板块当空壳重发(白烧一轮)。
-  replace —— 本地门户改了,同步进已有 App。需映射 JSON:
+  replace —— 本地门户改了,同步进已有 App。不给 --map 时按草稿内容自动对应;也可以给映射 JSON:
               [{"app": "<App 侧 section id>", "local": "<本地 section 文件名(不含 .html)>"}, ...]
-              ⚠️ App 会**自行重命名 section id**(本地 `exec-summary` → App `judgment`),先读 /view/ 拿真实 id。
-              ⚠️ 「替换」类指令可能退化成追加 → 重复板块。跑完用 topup 的读页输出或交付门禁查 dupIds。
+              ⚠️ App 会**自行重命名 section id**(本地 `exec-summary` → App `judgment`),发之前会读编辑器草稿核对。
+              ⚠️ 「替换」类指令可能退化成追加 → 重复板块。草稿里找不到、或已有重复就一条都不发。
+              灌完先核对草稿再发布:app_diff.py <app_id> <sections_dir> --draft
 
 一个板块 >24K 字符就切分,改用 `app_feed_parts.py`(单条消息上限约 24–30K)。
 
 用法:
   uv run --with playwright python app_fill.py <app_id> <sections_dir> seed    [--start N] [--polls N]
   uv run --with playwright python app_fill.py <app_id> <sections_dir> topup   [--polls N]
-  uv run --with playwright python app_fill.py <app_id> <sections_dir> replace --map <map.json> [--start N] [--polls N]
+  uv run --with playwright python app_fill.py <app_id> <sections_dir> replace [--map <map.json>] [--start N] [--polls N]
 
   <sections_dir> 里需有 `_ORDER.txt`(每行一个 section id)以及同名的 `<section id>.html`。
 """
@@ -30,7 +31,9 @@ import json
 import sys
 from pathlib import Path
 
+import app_diff
 import app_editor as ed
+import app_preflight as pf
 
 MIN_CHARS = 600          # 低于此字符数判为空壳
 
@@ -122,15 +125,29 @@ def main() -> int:
                 return 1
         elif mode == "replace":
             mp = _flag("--map")
-            if not mp:
-                print("✗ replace 模式必须给 --map <map.json>")
-                return 2
-            m = json.loads(Path(mp).read_text(encoding="utf-8"))
+            m = json.loads(Path(mp).read_text(encoding="utf-8")) if mp else [{"app": s, "local": s} for s in order_of(secdir)]
             todo = [x["app"] for x in m]
             remap = {x["app"]: x["local"] for x in m}
             print(f"replace 映射 {len(remap)} 条(App id ← 本地文件)", flush=True)
         else:
             todo = order_of(secdir)
+
+        if mode != "topup" and "--no-preflight" not in sys.argv:
+            names = [remap.get(s, s) for s in todo]
+            local = [x for n in names if (secdir / f"{n}.html").is_file()
+                     for x in app_diff.parse((secdir / f"{n}.html").read_text(encoding="utf-8"))]
+            got = pf.check(pg, app_id, local, "add" if mode == "seed" else "replace",
+                           frozenset(todo[:start - 1]))
+            if got is None:
+                return 1
+            if mode == "replace":
+                lost = [s for s in todo if s not in got.have] if _flag("--map") else got.new    # 给了映射表就以它为准
+                if lost:
+                    print(f"✗ 草稿里找不到这些板块,没法替换:{' | '.join(lost)}(要新增请用 seed)\n  草稿里有:{' | '.join(got.have)}")
+                    return 1
+                if not _flag("--map"):          # 没给映射表 ⇒ 用草稿里读到的真实 id
+                    todo = [got.ids.get(s, s) for s in todo]
+                    remap = {got.ids.get(s, s): s for s in remap}
 
         print(f"\n模式={mode} 待处理 {len(todo)} 个板块,从第 {start} 个开始,每条最多等 {polls * ed.POLL_SEC}s\n", flush=True)
         ok = 0
@@ -143,7 +160,7 @@ def main() -> int:
                 print(f"[{i}/{len(todo)}] {sid} → 无本地文件 {f.name},记为待补", flush=True)
                 pending.append(sid)
                 continue
-            html = f.read_text(encoding="utf-8")
+            html = pf.rename_section(f.read_text(encoding="utf-8"), sid)
             print(f"[{i}/{len(todo)}] {sid} ({len(html):,} 字符)", flush=True)
             r = ed.send_change(pg, msg_for(sid, html, i, len(todo), mode), sid, polls)
             if r is None:
@@ -156,6 +173,8 @@ def main() -> int:
         print(f"\n✓ 完成:落地 {ok} 个,未确认 {len(pending)} 个", flush=True)
         if pending:
             print("⚠️ 未确认(publish 后跑 topup 复查,别直接重发):", ", ".join(pending), flush=True)
+        if mode != "topup":
+            pf.next_step(app_id, secdir)
     return 0 if not pending else 3
 
 

@@ -5,62 +5,110 @@
  "title": "Connector sign-in, in your own Chrome",
  "subtitle": "Capture the auth link; don't let macOS pick a window",
  "footer": "Done = what the Quick panel says · no cookies or passwords read",
+ "groups": [
+  {
+   "id": "local",
+   "label": "Local scripts",
+   "kind": "aws-server"
+  },
+  {
+   "id": "quick",
+   "label": "Amazon Quick desktop",
+   "kind": "aws-cloud"
+  },
+  {
+   "id": "chrome",
+   "label": "Your Chrome",
+   "kind": "aws-generic"
+  }
+ ],
  "nodes": [
   {
    "id": "cmd",
    "label": "connect <name>",
-   "icon": "glyph:terminal",
+   "icon": "res:source-code",
+   "group": "local",
+   "layer": 0,
    "sub": "full name only"
   },
   {
    "id": "known",
    "label": "Signed in?",
+   "shape": "diamond",
    "icon": "glyph:decision",
-   "shape": "diamond"
-  },
-  {
-   "id": "link",
-   "label": "Click, capture link",
-   "icon": "glyph:audit",
-   "sub": "at Response.json()"
-  },
-  {
-   "id": "open",
-   "label": "Open daily Chrome",
-   "icon": "glyph:browser",
-   "sub": "auth_browser.py"
-  },
-  {
-   "id": "poll",
-   "label": "Connected twice?",
-   "icon": "glyph:decision",
-   "shape": "diamond"
-  },
-  {
-   "id": "done",
-   "label": "Signed in",
-   "icon": "glyph:shield",
-   "sub": "exit 0"
-  },
-  {
-   "id": "stop",
-   "label": "Stop for a human",
-   "icon": "glyph:user",
-   "sub": "timeout, exit 3",
-   "pulse": true
+   "group": "local",
+   "layer": 1
   },
   {
    "id": "skip",
    "label": "Nothing to do",
-   "icon": "glyph:action",
+   "icon": "res:shield",
+   "group": "local",
+   "layer": 2,
    "sub": "exit 0"
+  },
+  {
+   "id": "sign",
+   "label": "Click Sign in",
+   "icon": "cat:application-integration",
+   "group": "quick",
+   "layer": 2,
+   "sub": "connector panel"
+  },
+  {
+   "id": "link",
+   "label": "Capture auth link",
+   "icon": "res:saml-token",
+   "group": "quick",
+   "layer": 3,
+   "sub": "https only"
+  },
+  {
+   "id": "open",
+   "label": "Open auth page",
+   "icon": "res:authenticated-user",
+   "group": "chrome",
+   "layer": 4,
+   "sub": "already signed in"
+  },
+  {
+   "id": "panel",
+   "label": "Connector panel",
+   "icon": "cat:security-identity",
+   "group": "quick",
+   "layer": 5,
+   "sub": "shows connected"
+  },
+  {
+   "id": "poll",
+   "label": "Connected?",
+   "shape": "diamond",
+   "icon": "glyph:decision",
+   "group": "local",
+   "layer": 6
+  },
+  {
+   "id": "done",
+   "label": "Signed in",
+   "icon": "res:ssl-padlock",
+   "group": "local",
+   "layer": 7,
+   "sub": "exit 0"
+  },
+  {
+   "id": "stop",
+   "label": "Wait for a human",
+   "icon": "res:user",
+   "group": "chrome",
+   "layer": 7,
+   "sub": "consent · exit 3"
   }
  ],
  "edges": [
   {
    "from": "cmd",
    "to": "known",
-   "flow": "control"
+   "flow": "read"
   },
   {
    "from": "known",
@@ -70,19 +118,32 @@
   },
   {
    "from": "known",
-   "to": "link",
+   "to": "sign",
    "flow": "write",
    "label": "no"
   },
   {
+   "from": "sign",
+   "to": "link",
+   "flow": "read"
+  },
+  {
    "from": "link",
    "to": "open",
-   "flow": "write"
+   "flow": "write",
+   "label": "open"
   },
   {
    "from": "open",
+   "to": "panel",
+   "flow": "event",
+   "label": "callback"
+  },
+  {
+   "from": "panel",
    "to": "poll",
-   "flow": "read"
+   "flow": "read",
+   "label": "read state"
   },
   {
    "from": "poll",

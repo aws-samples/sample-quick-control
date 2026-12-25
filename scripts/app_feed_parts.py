@@ -18,15 +18,18 @@
 ## 用法
 
     # 灌入
-    uv run --with playwright python app_feed_parts.py feed <app_id> <feed_dir> [--start N] [--polls N] [--replace-first | --prepend]
+    uv run --with playwright python app_feed_parts.py feed <app_id> <feed_dir> [--start N] [--polls N] [--replace-first | --prepend] [--no-preflight]
     # 切一个超长板块(纯本地,不连浏览器):写出 <out_dir>/<sid>__text<k>.html 并打印 parts 片段
     uv run python app_feed_parts.py split <section.html> <out_dir> [--max 24000]
     # 校验 _ORDER.json(文件在不在、有没有超长条)
     uv run python app_feed_parts.py check <feed_dir>
 
   --replace-first:已存在的 App,每个板块的首条 text 用「有则整块替换,无则追加」。
-      ⚠️ 实测「替换」可能退化成追加 → 重复板块(实测 App 35 个 vs 本地 31 个)。跑完必须查 dupIds。
+      发之前会先读草稿,把本地 id 换成 App 里的真实 id(App 会自己改名);对不上号就新增。
   --prepend:插到页面最前(版本横幅用)。
+  --no-preflight:不读草稿直接发(只在草稿读不出来、又确认没有重复时用)。
+
+  灌完先核对草稿、再发布:app_diff.py <app_id> <feed_dir> --draft
 """
 from __future__ import annotations
 
@@ -151,8 +154,10 @@ def cmd_check(feed: Path) -> int:
     return 0 if not bad else 1
 
 
-def cmd_feed(app_id: str, feed: Path, start: int, polls: int, mode: str) -> int:
+def cmd_feed(app_id: str, feed: Path, start: int, polls: int, mode: str, preflight: bool = True) -> int:
+    import app_diff
     import app_editor as ed
+    import app_preflight as pf
     ver, parts = load_order(feed)
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -161,6 +166,13 @@ def cmd_feed(app_id: str, feed: Path, start: int, polls: int, mode: str) -> int:
         if pg is None:
             print(f"✗ 找不到 app_id={app_id} 的编辑器标签"); return 1
         print(f"\n共 {len(parts)} 条,从第 {start} 条开始 · 版本 {ver} · 模式 {mode}\n", flush=True)
+        ids: dict[str, str] = {}
+        if preflight:
+            before = frozenset(p["sid"] for p in parts[:start - 1])      # 续跑时已经建好的板块
+            got = pf.check(pg, app_id, app_diff.load_source(feed), "add" if mode == "append" else "replace", before)
+            if got is None:
+                return 1
+            ids = got.ids
         seen: set[str] = set()
         ok = 0
         pending: list[str] = []
@@ -170,7 +182,9 @@ def cmd_feed(app_id: str, feed: Path, start: int, polls: int, mode: str) -> int:
                 seen.add(part["sid"])     # 跳过的条也要登记,否则 --start 续跑会把续写段当首段
             if i < start:
                 continue
-            body = (feed / part["file"]).read_text(encoding="utf-8")
+            sid = ids.get(part["sid"], part["sid"])
+            body = pf.rename_section((feed / part["file"]).read_text(encoding="utf-8"), sid)
+            part = {**part, "sid": sid}
             print(f"[{i}/{len(parts)}] {part['file']} ({len(body):,} 字符 · {part['kind']})", flush=True)
             r = ed.send_change(pg, message(part, body, ver, i, len(parts), first, mode), part["file"], polls)
             if r is None:
@@ -182,6 +196,7 @@ def cmd_feed(app_id: str, feed: Path, start: int, polls: int, mode: str) -> int:
         print(f"\n✓ 落地 {ok} 条,未确认 {len(pending)} 条", flush=True)
         if pending:
             print("⚠️ 版本未递增(publish 后读 /view/ 复查再决定重发):", ", ".join(pending), flush=True)
+        pf.next_step(app_id, feed)
     return 0 if not pending else 3
 
 
@@ -201,7 +216,8 @@ def main() -> int:
         if "--replace-first" in a and "--prepend" in a:
             print("✗ --replace-first 与 --prepend 互斥"); return 2
         mode = "replace" if "--replace-first" in a else "prepend" if "--prepend" in a else "append"
-        return cmd_feed(a[1], Path(a[2]), int(_flag("--start") or 1), int(_flag("--polls") or SPLIT_POLLS), mode)
+        return cmd_feed(a[1], Path(a[2]), int(_flag("--start") or 1), int(_flag("--polls") or SPLIT_POLLS), mode,
+                        preflight="--no-preflight" not in a)
     print(__doc__); return 2
 
 

@@ -9,6 +9,7 @@ for d in ("tools", "scripts"):
     sys.path.insert(0, os.path.join(ROOT, d))
 
 import area_engine as ae  # noqa: E402
+import chat_dom as cd  # noqa: E402
 import quick_ctl as q  # noqa: E402
 import quick_more as qm  # noqa: E402
 import ui_inventory as ui  # noqa: E402
@@ -107,10 +108,8 @@ def test_delete_without_yes_never_touches_the_page():
 
 
 def test_history_selector_covers_pinned_chats():
-    # 两处各写一份选择器:少了 folder-item,置顶过的对话就找不到(2026-12-24)
-    for sel in q.HISTORY_ITEM.split(","):
-        assert sel in q._JS_HISTORY
-    assert "chat-history-folder-item" in q.HISTORY_ITEM and "chat-history-folder-item" in wc.HISTORY
+    # 少了 folder-item,置顶过的对话就找不到(2026-12-24)
+    assert "chat-history-folder-item" in cd.CHAT_ROW and cd.CHAT_ROW in cd.JS_CHATS
 
 
 def test_browser_login_state_needs_yes():

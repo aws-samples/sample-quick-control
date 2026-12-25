@@ -62,10 +62,21 @@ def test_effort_reads_only_levels_that_are_present():
     assert q.effort_from_items([]) == ([], None)
 
 
-def test_title_index_is_whole_title_not_substring():
+A, B = "11111111-1111-1111-1111-111111111111", "scheduled-22222222-2222-2222-2222-222222222222--" + "a" * 32
+
+
+def test_delete_needs_the_whole_title():
     # 删「X」时「X 续」排在前面:包含匹配会删错对话,而删除不可逆
-    assert q.title_index(["Rivers 续", "Rivers"], "Rivers") == 1
-    assert q.title_index(["Rivers 续"], "Rivers") is None
+    rows = [{"id": A, "title": "Rivers 续"}, {"id": B, "title": "Rivers"}]
+    assert q.find_chat(rows, "Rivers", True)[0]["id"] == B
+    assert q.find_chat(rows[:1], "Rivers", True) == (None, [])
+    assert q.find_chat(rows[:1], "Rivers", False)[0]["id"] == A          # 打开可以只写一部分
+
+
+def test_same_title_needs_an_id():
+    rows = [{"id": A, "title": "X"}, {"id": B, "title": "X"}]
+    assert q.find_chat(rows, "X", False) == (None, rows)
+    assert q.find_chat(rows, B, True)[0]["id"] == B                      # 例程对话的 id 长得不一样,也要认
 
 
 def test_desktop_attach_never_overrides_color_scheme():

@@ -1,7 +1,7 @@
 name: Pages
 
-# Publishes the slide deck (docs/deck/index.html, one self-contained file) to GitHub Pages.
-# Only that file is uploaded, nothing else in the repository.
+# Publishes the slide deck (/) and the command handbook (/commands/) to GitHub Pages; each page is one self-contained file.
+# Only docs/deck is uploaded, nothing else in the repository.
 on:
   push:
     branches: [main]

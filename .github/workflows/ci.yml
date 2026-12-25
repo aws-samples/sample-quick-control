@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.0.0
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
@@ -47,7 +47,7 @@ jobs:
       - name: pytest (unit + regression, 0 skip expected)
         run: >-
           uv run --python ${{ matrix.python-version }}
-          --with pytest --with playwright --with 'ruff>=0.12,<0.13'
+          --with pytest --with playwright --with 'ruff>=0.12,<0.18'
           python -m pytest tests/ -q --strict-markers -rs
           -m "not realmachine"
 
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.0.0
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: '3.13'
           enable-cache: true
@@ -79,20 +79,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.0.0
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           enable-cache: true
           cache-dependency-glob: pyproject.toml
 
       # 读 pyproject 的 [tool.ruff]：target-version=py310 + 项目风格 ignore
       - name: ruff check
-        run: uv run --with 'ruff>=0.12,<0.13' ruff check .
+        run: uv run --with 'ruff>=0.12,<0.18' ruff check .
 
       # 独立的最低版本语法门：--isolated 绕过 pyproject 的 ignore，
       # 保证有人调 ignore 列表也绕不过这道门。与 test_min_python_syntax_gate 同源。
       - name: ruff py310 syntax gate (isolated)
         run: >-
-          uv run --with 'ruff>=0.12,<0.13'
+          uv run --with 'ruff>=0.12,<0.18'
           ruff check --isolated --target-version py310 --select E9
           --output-format concise scripts tests
 
@@ -113,7 +113,7 @@ jobs:
       CI_NODE_TOTAL: '2'
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.0.0
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: '3.13'
           enable-cache: true

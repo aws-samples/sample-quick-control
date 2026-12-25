@@ -32,7 +32,7 @@
    "id": "cc",
    "label": "Claude Code",
    "sub": "or your own script",
-   "icon": "glyph:agent",
+   "icon": "cat:artificial-intelligence",
    "group": "caller",
    "layer": 0
   },
@@ -40,7 +40,7 @@
    "id": "api",
    "label": "quick_api.py",
    "sub": "dashboards as JSON",
-   "icon": "glyph:terminal",
+   "icon": "res:json-script",
    "group": "skill",
    "layer": 1
   },
@@ -48,7 +48,7 @@
    "id": "qctl",
    "label": "quick_ctl.py",
    "sub": "drives the desktop app",
-   "icon": "glyph:terminal",
+   "icon": "res:source-code",
    "group": "skill",
    "layer": 1
   },
@@ -56,7 +56,7 @@
    "id": "chas",
    "label": "chrome_as.py",
    "sub": "17 areas · chat · apps",
-   "icon": "glyph:browser",
+   "icon": "res:source-code",
    "group": "skill",
    "layer": 1
   },
@@ -64,7 +64,7 @@
    "id": "cli",
    "label": "aws CLI",
    "sub": "owns the credentials",
-   "icon": "glyph:key",
+   "icon": "aws:iam",
    "group": "local",
    "layer": 2
   },
@@ -72,7 +72,7 @@
    "id": "desk",
    "label": "Quick Desktop",
    "sub": "Electron · CDP :9333",
-   "icon": "glyph:service",
+   "icon": "cat:end-user-computing",
    "group": "local",
    "layer": 2
   },
@@ -80,7 +80,7 @@
    "id": "chrome",
    "label": "CDP Chrome",
    "sub": ":9445 · own profile",
-   "icon": "glyph:browser",
+   "icon": "res:globe",
    "group": "local",
    "layer": 2
   },
@@ -88,7 +88,7 @@
    "id": "qsapi",
    "label": "QuickSight API",
    "sub": "versions · rollback",
-   "icon": "glyph:chart",
+   "icon": "cat:analytics",
    "group": "quick",
    "layer": 3
   },
@@ -96,7 +96,7 @@
    "id": "web",
    "label": "Quick service",
    "sub": "chat · Spaces · Apps",
-   "icon": "glyph:cdn",
+   "icon": "cat:business-applications",
    "group": "quick",
    "layer": 3
   }

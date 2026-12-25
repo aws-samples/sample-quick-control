@@ -17,4 +17,5 @@ docs/*.svg linguist-generated=true
 *.ico   binary
 
 # 演示稿成品:单文件 HTML,字体与图都内嵌,PR 里折叠
-docs/deck/**/index.html linguist-generated=true -diff
+docs/deck/**/*.html linguist-generated=true -diff
+docs/handbook/dist/*.html linguist-generated=true -diff

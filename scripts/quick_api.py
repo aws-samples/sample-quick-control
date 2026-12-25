@@ -5,7 +5,7 @@
 
 ━━━ 只读 ━━━
   doctor                                  凭证 / 订阅 / 每类资产的权限,逐项列出
-  list <类型> [--json]                    dashboard analysis dataset datasource space agent flow topic kb theme folder app
+  list <类型> [--json]                    列出资产:dashboard analysis dataset datasource space agent flow topic kb theme folder app
   get <类型> <id> [-o 文件]               完整描述(dashboard / analysis 含 definition)
   versions <dashboard id>                 仪表板的版本与当前发布的是哪一版
 ━━━ 编辑(改 JSON,不点画布) ━━━
@@ -16,7 +16,7 @@
   publish <dashboard id> <版本号> [--yes]    push 只产生新版本,看过再发布;发布旧版本号 = 回滚
   refresh <dataset id> [--yes]            立即刷新 SPICE 并等结果
   snapshot <dashboard id> -o 文件.pdf     按当前发布版导出 PDF
-  delete <dashboard|analysis|dataset> <id> --name "完整名字" --yes
+  delete <dashboard|analysis|dataset> <id> --name "完整名字" --yes    删除;编号和名字都要对得上
 
 它替代不了界面:不能聊天、不能运行 Flow、不能改 App 内容、不能往 Space 传文件(官方接口没有这些操作)。
 它看到的是**整个账号**的资产,界面看到的是「我能看到的」,两边数目不同是正常的;不会互相顶替。

@@ -15,15 +15,80 @@ JS_MSGS = r"""() => [...document.querySelectorAll('.message')].filter(e => { con
 # 导出:页面先生成 Blob、拿它换一个地址、再触发下载。接住 Blob,并把地址换成什么也不做的 ⇒ 下载根本不发生。
 # (换成 about:blank 不行:网页版会把整个标签页导航走。)
 # 只拦 a.click() 不够(真机 2026-12-24):桌面端照样弹系统保存窗,没人点就一直挡着窗口,还在 Downloads 留临时文件。
+# 换地址也不够(真机 2026-12-25):桌面端不走 <a>,而是把地址交给主进程 quickwork.downloadFile({saveAs: true}),
+# 主进程收到什么都先弹「Save file」,而且比命令晚几秒,命令已经报了成功。桥对象是冻结的,改不了 ⇒ 在它前一步抛出取消。
 JS_CATCH = r"""() => { const o = URL.createObjectURL; window.__qcx = null;
-  URL.createObjectURL = function (x) { if (x instanceof Blob && /^$|markdown|text\/plain/.test(x.type)) { window.__qcx = x; return 'javascript:void 0'; } return o.call(URL, x); };
+  URL.createObjectURL = function (x) { if (x instanceof Blob && /^$|markdown|text\/plain/.test(x.type)) { window.__qcx = x;
+    if (typeof window.quickwork?.downloadFile === 'function') throw new DOMException('taken by quick-control', 'AbortError');
+    return 'javascript:void 0'; } return o.call(URL, x); };
+  document.querySelectorAll('[role=alert]').forEach(e => e.setAttribute('data-qc-old', ''));
   window.__qcr = () => { URL.createObjectURL = o; delete window.__qcx; delete window.__qcr; }; }"""
 
 
+# 内容已经拿到,而 Quick 以为保存没成,会弹一条「could not be downloaded」:只关导出之后新冒出来的提示,原有的不动
+JS_CLOSE_NEW_ALERT = r"""() => { const b = [...document.querySelectorAll('[role=alert]:not([data-qc-old]) button')]
+  .filter(e => /^(close|关闭)$/i.test((e.getAttribute('aria-label') || e.innerText || '').trim())); b.forEach(e => e.click()); return b.length }"""
+
+
 CHAT_ROW = "[data-automation-id=chat-history-item],[data-automation-id=chat-history-folder-item]"
-JS_CHATS = f"""() => [...document.querySelectorAll('{CHAT_ROW}')].map(e => ({{ id: e.getAttribute('data-conv-id') || '',
-  title: (e.querySelector('.history-item-title') || e).innerText.trim() }}))"""
-CONV_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+# 侧栏每行自己标着状态,取值查自界面代码(1.2.5120):等批准 / 正在跑 / 排队没发出 / 未读 / 什么都没有。
+# ⚠️ 选择题不在其中:Quick 用选择题反问时侧栏没有标记,只有打开那个对话才看得到。
+JS_CHATS = f"""() => [...document.querySelectorAll('{CHAT_ROW}')].map(e => {{ const has = s => !!e.querySelector(s);
+  return {{ id: e.getAttribute('data-conv-id') || '', title: (e.querySelector('.history-item-title') || e).innerText.trim(),
+    active: e.getAttribute('aria-selected') === 'true', size: +(e.getAttribute('aria-setsize') || 0),
+    mark: has('.approval-dot') ? 'approval' : has('[data-automation-id=early-queue-row-label]') ? 'queued'
+      : has('.unread-dot,.unread-badge') ? 'unread' : has('[role=status]') ? 'running' : '' }} }})"""
+# 滚动侧栏列表:给数字就滚到那里,给 null 只读。返回 [位置, 可见高, 总高];列表不能滚 ⇒ null
+JS_SCROLL = f"""(to) => {{ let p = document.querySelector('{CHAT_ROW}');
+  while (p && !(p.scrollHeight > p.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+  if (!p) return null; if (to !== null) p.scrollTop = to; return [p.scrollTop, p.clientHeight, p.scrollHeight] }}"""
+
+
+def _sweep(pg, stop) -> list[dict]:
+    """从头滚到尾,把经过的行合起来;stop(rows) 为真就停在当前位置。"""
+    rows: dict[str, dict] = {}
+    at = 0
+    for _ in range(200):
+        pos = pg.evaluate(JS_SCROLL, at)
+        pg.wait_for_timeout(120)
+        for r in pg.evaluate(JS_CHATS):
+            rows.setdefault(r["id"] or f"?{r['title']}", r)
+        if pos is None or stop(rows):
+            break
+        now = pg.evaluate(JS_SCROLL, None) or pos      # 滚到底时可能又加载出一段,按最新的总高判断
+        if now[0] + now[1] >= now[2] - 2:
+            break
+        at = now[0] + now[1] * 0.7
+    return list(rows.values())
+
+
+def chats(pg) -> list[dict]:
+    """**全部**历史对话:[{id, title, active, mark}],按侧栏顺序。
+
+    侧栏只渲染看得见的那几行(真机 2026-12-25:56 个对话只有 19-33 行在页面里)。以前直接读页面,
+    更早的对话就成了「没有匹配的对话」,「标题唯一」的检查也只查了看得见的 ⇒ 没画全就从头滚到尾收齐,再滚回原处。
+    """
+    seen = pg.evaluate(JS_CHATS)
+    if len(seen) >= max((r["size"] for r in seen), default=0):
+        return seen
+    was = pg.evaluate(JS_SCROLL, None)
+    rows = _sweep(pg, lambda _: False)
+    if was:
+        pg.evaluate(JS_SCROLL, was[0])
+        pg.wait_for_timeout(120)
+    return rows
+
+
+def chat_row(pg, conv_id: str):
+    """这个对话在侧栏里的那一行(不在可见范围就滚过去)。"""
+    row = pg.locator(f"[data-conv-id='{conv_id}']")
+    if not row.count():
+        _sweep(pg, lambda rows: conv_id in rows)
+    return row.first
+
+
+# 例程跑出来的对话 id 是 scheduled-<例程 id>--<32 位>(真机 2026-12-25)
+CONV_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|scheduled-[0-9a-f-]{36}--[0-9a-f]{32}")
 
 
 def arrived(want: str, active: str, before: list, now: list, prev: list, was_active: bool) -> bool:
@@ -74,7 +139,7 @@ def export_markdown(pg, path: str, open_menu, tools: bool) -> int:
         for pat in (r"^Markdown$", r"^(Yes, include tools|是，包括工具)$" if tools else r"^(No, just conversation|不，仅对话)$"):
             it = pg.get_by_role("menuitem", name=re.compile(pat))
             it.first.wait_for(state="visible", timeout=6000)
-            it.first.click()
+            it.first.evaluate("e => e.click()")   # 不用真实点击:窗口被挡住时页面停止刷新,「等元素静止」要等满 30 秒再失败
         text = None
         for _ in range(30):
             pg.wait_for_timeout(300)
@@ -82,6 +147,10 @@ def export_markdown(pg, path: str, open_menu, tools: bool) -> int:
             if text:
                 break
         pg.wait_for_timeout(500)     # 让页面把触发下载那一步走完,再还原
+        for _ in range(4):           # 窗口被挡住时提示的消失动画不走,点了也还在:试几次就算,不拖慢命令
+            if not text or not pg.evaluate(JS_CLOSE_NEW_ALERT):
+                break
+            pg.wait_for_timeout(200)
     finally:
         pg.evaluate("() => window.__qcr && window.__qcr()")
     if not text:

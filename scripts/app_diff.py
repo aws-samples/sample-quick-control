@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""已发布的 App 与本地原文**逐条**核对:缺了哪条、改了哪条、重了哪条。只读,不发消息、不改 App。
+"""App 与本地原文**逐条**核对:缺了哪条、改了哪条、重了哪条。只读,不发消息、不改 App。
 
-  uv run --with playwright python app_diff.py <app_id> <原文.html | sections 目录> [--counts] [--limit N] [--json 文件]
+  uv run --with playwright python app_diff.py <app_id> <原文.html | sections 目录> [--draft] [--counts] [--limit N] [--json 文件]
+
+  原文:一个 HTML 文件,或 app_fill / app_feed_parts 用的目录(_ORDER.txt / _ORDER.json)
+  --draft    核对编辑器里的草稿(还没发布的);不加 = 核对已发布页。灌完先核对草稿,对了再发布
 
   --counts   只打印条数,不打印内容(内容敏感时用;--json 文件里仍有全文)
   --limit N  每个板块每类最多列几条(默认 5)
@@ -13,7 +16,7 @@
 两边的 HTML 由同一个解析器拆条,不经 innerText —— 折叠起来的内容也算,没有量法误差。
 空白不计;标点、数字、大小写都计。
 
-退出码:0 缺 / 改 / 重 / 多都是 0 · 1 有差异 · 2 用法错 · 3 读不到已发布页(≠ 有差异)
+退出码:0 缺 / 改 / 重 / 多都是 0 · 1 有差异 · 2 用法错 · 3 读不到 App(≠ 有差异)
 """
 from __future__ import annotations
 
@@ -219,13 +222,25 @@ def is_clean(rows: list[dict]) -> bool:
         r["tables"][0] == r["tables"][1] and r["svgs"][0] == r["svgs"][1] for r in rows)
 
 
+def join_parts(feed: Path) -> dict[str, str]:
+    """app_feed_parts 的目录 → {板块 id: 拼回去的完整 HTML}。后续片段与图都接在该板块末尾。"""
+    out: dict[str, str] = {}
+    for p in json.loads((feed / "_ORDER.json").read_text(encoding="utf-8"))["parts"]:
+        body = (feed / p["file"]).read_text(encoding="utf-8").strip()
+        old = out.get(p["sid"])
+        out[p["sid"]] = body if old is None else old.removesuffix("</section>") + body + "</section>"
+    return out
+
+
 def load_source(path: Path) -> list[Section]:
     """一个 HTML 文件,或 app_fill 用的 sections 目录(有 `_ORDER.txt`)。"""
     if path.is_file():
         return parse(path.read_text(encoding="utf-8"))
+    if (path / "_ORDER.json").is_file():
+        return parse("\n".join(join_parts(path).values()))
     order = path / "_ORDER.txt"
     if not order.is_file():
-        raise ValueError(f"{path} 既不是 HTML 文件,也不是带 _ORDER.txt 的目录")
+        raise ValueError(f"{path} 既不是 HTML 文件,也不是带 _ORDER.txt / _ORDER.json 的目录")
     out = []
     for sid in (x.strip() for x in order.read_text(encoding="utf-8").splitlines()):
         if sid:
@@ -277,8 +292,8 @@ def main(argv: list[str]) -> int:
                 print(f"✗ {name} 后面要有值", file=sys.stderr); return 2
             opt[name] = args[i + 1]
             del args[i:i + 2]
-    counts = "--counts" in args
-    args = [x for x in args if x != "--counts"]
+    counts, draft = "--counts" in args, "--draft" in args
+    args = [x for x in args if x not in ("--counts", "--draft")]
     if len(args) != 2 or args[0].startswith("-") or not opt.get("--limit", "5").isdigit():
         print(__doc__); return 2
     try:
@@ -292,13 +307,16 @@ def main(argv: list[str]) -> int:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         b = pw.chromium.connect_over_cdp(ed.CDP, no_defaults=True)
-        view = ed.open_tab(b, ed.APPS_LIST)
-        try:
-            r = ed.read_view(view, args[0], with_html=True)
-        finally:
-            view.close()
+        if draft:
+            r = ed.read_draft(ed.editor_page(b, args[0]), args[0])
+        else:
+            view = ed.open_tab(b, ed.APPS_LIST)
+            try:
+                r = ed.read_view(view, args[0], with_html=True)
+            finally:
+                view.close()
     if r is None:
-        print("✗ 读不到已发布页(没发布、没权限,或 app_id 不对)—— 没有核对,不代表有差异", file=sys.stderr); return 3
+        print(f"✗ 读不到{'草稿' if draft else '已发布页'}(没发布、没权限,或 app_id 不对)—— 没有核对,不代表有差异", file=sys.stderr); return 3
     rows = diff(src, parse(r["html"]))
     print(report(rows, counts, int(opt.get("--limit", "5"))))
     if "--json" in opt:
